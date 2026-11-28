@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Radius, Spacing, Typefaces } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 export function Input(props: TextInputProps) {
@@ -43,14 +43,14 @@ export function Button({ title, variant = 'primary', disabled, ...props }: Butto
       disabled={disabled}
       {...props}
       style={({ pressed }) => [styles.button, { backgroundColor: bg }, (pressed || disabled) && styles.dimmed]}>
-      <ThemedText type="smallBold" style={{ color: fg }}>
+      <ThemedText type="smallBold" style={[styles.buttonLabel, { color: fg }]}>
         {title}
       </ThemedText>
     </Pressable>
   );
 }
 
-/** Rounded surface for grouping content. */
+/** Panel surface for grouping content. */
 export function Card({ style, ...props }: ViewProps) {
   const theme = useTheme();
   return (
@@ -64,13 +64,15 @@ export function Card({ style, ...props }: ViewProps) {
 export function SectionTitle({ title, right }: { title: string; right?: React.ReactNode }) {
   return (
     <View style={styles.sectionTitle}>
-      <ThemedText type="smallBold">{title}</ThemedText>
+      <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+        {title}
+      </ThemedText>
       {right}
     </View>
   );
 }
 
-/** Pill-shaped selectable option. */
+/** Squared selectable option. */
 export function Chip({
   label,
   selected,
@@ -141,12 +143,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.three,
     fontSize: 16,
+    fontFamily: Typefaces.body,
   },
   button: {
     borderRadius: Radius.medium,
     paddingVertical: Spacing.three,
     alignItems: 'center',
   },
+  // Callsign-style labels: uppercase and widely tracked.
+  buttonLabel: { textTransform: 'uppercase', letterSpacing: 1.6 },
+  sectionLabel: { textTransform: 'uppercase', letterSpacing: 2 },
   dimmed: { opacity: 0.6 },
   card: {
     borderRadius: Radius.large,
@@ -162,8 +168,8 @@ const styles = StyleSheet.create({
   chip: {
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.three,
-    borderRadius: 999,
-    borderWidth: 1.5,
+    borderRadius: Radius.small,
+    borderWidth: 1,
   },
   segmented: {
     flexDirection: 'row',

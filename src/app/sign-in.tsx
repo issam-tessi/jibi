@@ -43,8 +43,8 @@ export default function SignInScreen() {
             <>
               <View style={styles.brand}>
                 <Logo size={72} />
-                <ThemedText style={styles.wordmark}>jibi</ThemedText>
-                <ThemedText themeColor="textSecondary">Who’s using jibi?</ThemedText>
+                <ThemedText style={styles.wordmark}>Ghost</ThemedText>
+                <ThemedText themeColor="textSecondary">Who’s using Ghost?</ThemedText>
               </View>
 
               {error && <ThemedText type="small">{error}</ThemedText>}
@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.four },
   form: { width: '100%', maxWidth: 420, gap: Spacing.four },
   brand: { alignItems: 'center', gap: Spacing.one },
-  wordmark: { fontSize: 30, lineHeight: 36, fontWeight: 700, letterSpacing: -0.5, marginTop: Spacing.two },
+  wordmark: { fontSize: 30, lineHeight: 36, fontWeight: 700, letterSpacing: 6, textTransform: 'uppercase', marginTop: Spacing.two },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: Spacing.two, rowGap: Spacing.four },
   tile: { width: 108, alignItems: 'center', gap: Spacing.one },
   ring: { borderWidth: 2, borderRadius: 999, padding: 3 },

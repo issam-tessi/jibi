@@ -1,4 +1,4 @@
-/** People who can use jibi on a device. Add someone here to give them a profile. */
+/** People who can use Ghost on a device. Add someone here to give them a profile. */
 export const APP_USERS = [
   { username: 'issam', display_name: 'Issam', icon: '🦁' },
   { username: 'azizi', display_name: 'Azizi', icon: '🦊' },

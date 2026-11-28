@@ -331,5 +331,5 @@ const styles = StyleSheet.create({
   moveIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   moveIconText: { fontSize: 18, lineHeight: 22 },
   moveInfo: { flex: 1 },
-  note: { borderRadius: 12, padding: Spacing.three },
+  note: { borderRadius: 4, padding: Spacing.three },
 });

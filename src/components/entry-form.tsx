@@ -5,7 +5,7 @@ import { CategoryPicker } from '@/components/category-picker';
 import { CigPurchaseFields, type CigPurchase } from '@/components/cig-purchase';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Input, Segmented } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Spacing, Typefaces } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { BRANDS, isCigaretteCategory } from '@/lib/cigarettes';
 import { formatDay, shiftDay, today } from '@/lib/dates';
@@ -243,8 +243,8 @@ const styles = StyleSheet.create({
   },
   sign: { fontSize: 40, lineHeight: 48, fontWeight: 700 },
   amountInput: {
-    fontSize: 48,
-    fontWeight: 700,
+    fontSize: 53,
+    fontFamily: Typefaces.displayBold,
     minWidth: 120,
     maxWidth: 260,
     textAlign: 'center',
@@ -253,12 +253,12 @@ const styles = StyleSheet.create({
   currency: { fontSize: 18 },
   block: { gap: Spacing.two },
   pots: { flexDirection: 'row', gap: Spacing.two },
-  pot: { flex: 1, alignItems: 'center', gap: Spacing.half, paddingVertical: Spacing.two, borderRadius: 16 },
+  pot: { flex: 1, alignItems: 'center', gap: Spacing.half, paddingVertical: Spacing.two, borderRadius: 4 },
   potIcon: { fontSize: 22, lineHeight: 28 },
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 16,
+    borderRadius: 4,
     padding: Spacing.one,
   },
   dateArrow: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },

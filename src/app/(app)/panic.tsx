@@ -100,7 +100,7 @@ function Ignition() {
           Lost track?
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-          Count what’s really left. Jibi will show what went up in smoke since your last entry and keep the app on
+          Count what’s really left. Ghost will show what went up in smoke since your last entry and keep the app on
           fire until you’ve got things back under control.
         </ThemedText>
       </Animated.View>
@@ -133,7 +133,7 @@ function Ignition() {
             accessibilityLabel={pot === 'card' ? 'Money left in the bank' : 'Cash left'}
           />
           <ThemedText type="small" themeColor="textMuted">
-            Jibi thinks: {fmt(balances[pot])}
+            Ghost thinks: {fmt(balances[pot])}
           </ThemedText>
         </Animated.View>
       ))}

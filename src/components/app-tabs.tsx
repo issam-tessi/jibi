@@ -16,7 +16,7 @@ const HOME_W = 76;
 /** Room above the bar for the raised logo (the scroll view would clip anything outside it). */
 const LIFT = 26;
 
-/** Scrollable bottom bar of icon tabs with the jibi logo raised in the middle; the logo is Home. */
+/** Scrollable bottom bar of icon tabs with the Ghost logo raised in the middle; the logo is Home. */
 export default function AppTabs() {
   return (
     <Tabs>
@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
   homeRing: {
     marginTop: -LIFT,
     padding: 4,
-    borderRadius: 20,
+    borderRadius: 8,
     borderWidth: 2,
   },
   homePressed: { transform: [{ scale: 0.94 }] },

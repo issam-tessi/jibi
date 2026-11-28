@@ -31,7 +31,7 @@ function useIntro(duration: number, delay = 0) {
 }
 
 /**
- * "What Jibi thought" (flat, dashed) vs "reality" (sloping down to what was counted) over the dark period.
+ * "What Ghost thought" (flat, dashed) vs "reality" (sloping down to what was counted) over the dark period.
  * The gap between them is filled with fire. The real path is unknown, so the slope is an even-spread estimate.
  */
 export function BurnChart({ report, formatValue, height = 190 }: { report: PanicReport; formatValue: (v: number) => string; height?: number }) {
@@ -67,7 +67,7 @@ export function BurnChart({ report, formatValue, height = 190 }: { report: Panic
   return (
     <View style={styles.chart}>
       <View style={[styles.row, styles.legend]}>
-        <Legend dashed color={theme.textMuted} label={`Jibi thought · ${formatValue(recorded)}`} />
+        <Legend dashed color={theme.textMuted} label={`Ghost thought · ${formatValue(recorded)}`} />
         <Legend color={Fire.orange} label={`Reality · ${formatValue(actual)}`} />
       </View>
 
@@ -135,7 +135,7 @@ function Legend({ color, label, dashed }: { color: string; label: string; dashed
 
 const CANDLE_HEIGHT = 150;
 
-/** One candle per pot: the ghost outline is what Jibi recorded, the wax melts down to what's really left. */
+/** One candle per pot: the faint outline is what Ghost recorded, the wax melts down to what's really left. */
 export function BurnCandles({ report, formatValue }: { report: PanicReport; formatValue: (v: number) => string }) {
   const top = Math.max(1, ...PANIC_POTS.flatMap((p) => [report.recorded[p], report.actual[p]]));
   return (

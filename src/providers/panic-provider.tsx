@@ -17,7 +17,7 @@ export type PanicSnapshot = {
   since: string;
   /** ISO timestamp of activation. */
   activatedAt: string;
-  /** What Jibi thought was left at activation. */
+  /** What Ghost thought was left at activation. */
   recorded: Amounts;
   /** What was really left (counted by the user). */
   actual: Amounts;

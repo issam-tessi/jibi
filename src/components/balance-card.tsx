@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
   },
   flex: { flex: 1 },
   totalRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  label: { fontSize: 12, lineHeight: 16, fontWeight: 500 },
+  label: { fontSize: 11, lineHeight: 16, fontWeight: 500, textTransform: 'uppercase', letterSpacing: 1.8 },
   amount: { fontSize: 26, lineHeight: 32, fontWeight: 700, fontVariant: ['tabular-nums'] },
   masked: { letterSpacing: 2 },
   lockButton: {

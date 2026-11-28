@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, padding: 2 },
   weekday: { textAlign: 'center', fontSize: 11 },
-  day: { aspectRatio: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 1 },
+  day: { aspectRatio: 1, borderRadius: 3, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 1 },
   num: { fontSize: 13, lineHeight: 16 },
   amount: { fontSize: 9, lineHeight: 11, fontVariant: ['tabular-nums'] },
 });

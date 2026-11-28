@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.three,
-    borderRadius: 12,
+    borderRadius: 4,
     marginTop: Spacing.one,
   },
   summaryText: { flex: 1 },

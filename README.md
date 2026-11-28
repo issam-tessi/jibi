@@ -1,4 +1,4 @@
-# jibi
+# Ghost
 
 Personal finance tracker. One TypeScript codebase for **web, iOS and Android**.
 

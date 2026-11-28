@@ -7,48 +7,51 @@ import '@/global.css';
 import { Platform } from 'react-native';
 
 export const Colors = {
+  // Cool off-white "menu" light mode: slate ink, steel surfaces.
   light: {
-    text: '#0b0b0b',
-    textSecondary: '#52514e',
-    textMuted: '#898781',
-    background: '#f9f9f7',
-    backgroundElement: '#efeee9',
-    backgroundSelected: '#e1e0d9',
-    card: '#ffffff',
-    border: 'rgba(11,11,11,0.10)',
+    text: '#0c111a',
+    textSecondary: '#4a5466',
+    textMuted: '#7d8796',
+    background: '#eef1f5',
+    backgroundElement: '#e2e7ee',
+    backgroundSelected: '#d3dae4',
+    card: '#f8fafc',
+    border: 'rgba(12,17,26,0.14)',
     // Hero balance card
-    hero: '#14213d',
+    hero: '#16203a',
     heroText: '#ffffff',
-    heroTextSecondary: '#b9c3d9',
+    heroTextSecondary: '#a9b8d2',
     // Money semantics (always paired with a sign/icon, never color alone)
     income: '#006300',
     expense: '#c23434',
     savings: '#2a78d6',
     unsorted: '#a8a69f',
-    accent: '#2a78d6',
-    // Faint brand-indigo tints that page and tab-bar gradients fade into.
-    backgroundTint: '#efedfb',
-    cardTint: '#f5f3ff',
+    // Ghost-eye blue: focus rings, active tab, links.
+    accent: '#1d8fd6',
+    // Faint steel tints that page and tab-bar gradients fade into.
+    backgroundTint: '#e1e7f0',
+    cardTint: '#f0f3f8',
   },
+  // Deep space slate with hairline steel borders and a Ghost-eye blue accent.
   dark: {
-    text: '#ffffff',
-    textSecondary: '#c3c2b7',
-    textMuted: '#898781',
-    background: '#0d0d0d',
-    backgroundElement: '#1f1f1d',
-    backgroundSelected: '#2c2c2a',
-    card: '#1a1a19',
-    border: 'rgba(255,255,255,0.10)',
-    hero: '#1b2a4a',
+    text: '#f2f4f7',
+    textSecondary: '#b4bdcb',
+    textMuted: '#7c8799',
+    background: '#0b0f18',
+    backgroundElement: '#1a2130',
+    backgroundSelected: '#263042',
+    card: '#121926',
+    border: 'rgba(200,215,240,0.16)',
+    hero: '#16223b',
     heroText: '#ffffff',
-    heroTextSecondary: '#a9b6d1',
+    heroTextSecondary: '#9fb0cc',
     income: '#0ca30c',
     expense: '#e66767',
     savings: '#3987e5',
     unsorted: '#5c5b57',
-    accent: '#3987e5',
-    backgroundTint: '#13112a',
-    cardTint: '#1d1b2e',
+    accent: '#7fd4ff',
+    backgroundTint: '#121c30',
+    cardTint: '#18223a',
   },
 } as const;
 
@@ -120,6 +123,21 @@ export const Fonts = Platform.select({
   },
 });
 
+/**
+ * App typefaces, loaded in the root layout. Each weight is its own family, so pick one here instead of
+ * setting `fontWeight` (ThemedText does this for you).
+ * Display: Rajdhani, a squared sci-fi face for headings, numbers and labels. Body: Inter for reading text.
+ */
+export const Typefaces = {
+  body: 'Inter_400Regular',
+  bodyMedium: 'Inter_500Medium',
+  displaySemiBold: 'Rajdhani_600SemiBold',
+  displayBold: 'Rajdhani_700Bold',
+} as const;
+
+/** Rajdhani runs small for its size; display text is scaled up by this to match the body face. */
+export const DisplayScale = 1.1;
+
 export const Spacing = {
   half: 2,
   one: 4,
@@ -130,10 +148,11 @@ export const Spacing = {
   six: 64,
 } as const;
 
+/** Hard-edged panels: just enough rounding to soften the corners. */
 export const Radius = {
-  small: 10,
-  medium: 16,
-  large: 24,
+  small: 2,
+  medium: 4,
+  large: 6,
 } as const;
 
 /** Height of the bottom tab bar (above the safe-area inset). */

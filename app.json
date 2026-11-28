@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "jibi",
+    "name": "Ghost",
     "slug": "jibi",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -12,7 +12,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#2E3A59",
+        "backgroundColor": "#0f1420",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -36,7 +36,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#2E3A59",
+          "backgroundColor": "#0f1420",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200
         }
@@ -44,7 +44,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "jibi uses Face ID to unlock your balances."
+          "faceIDPermission": "Ghost uses Face ID to unlock your balances."
         }
       ],
       "expo-sqlite"
