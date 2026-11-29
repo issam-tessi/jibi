@@ -5,7 +5,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { BarChart, type Bar } from '@/components/bar-chart';
 import { EntryRow } from '@/components/entry-row';
 import { MoneyFlows } from '@/components/money-flows';
-import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Card, Segmented, StatTile } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
@@ -23,7 +22,8 @@ type Slice = { key: string; name: string; icon: string; color: string; value: nu
 
 const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
-export default function InsightsScreen() {
+/** Spending insights for a month: by day, by month, and money flows. */
+export function InsightsView() {
   const theme = useTheme();
   const colorFor = useCategoryColor();
   const { categories, balances, activity, withCategories } = useFinance();
@@ -169,7 +169,7 @@ export default function InsightsScreen() {
   }
 
   return (
-    <Screen>
+    <>
       <Segmented
         options={[
           { value: 'days', label: 'Days' },
@@ -303,7 +303,7 @@ export default function InsightsScreen() {
       )}
       </>
       )}
-    </Screen>
+    </>
   );
 }
 

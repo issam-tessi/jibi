@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import {
-  Animated,
-  Easing,
+  Alert,
+  Platform,
   Pressable,
   StyleSheet,
   TextInput,
@@ -12,8 +12,11 @@ import {
 } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing, Typefaces } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+
+/** Squircle corners on iOS (ignored elsewhere). */
+const continuous = { borderCurve: 'continuous' } as const;
 
 export function Input(props: TextInputProps) {
   const theme = useTheme();
@@ -21,94 +24,102 @@ export function Input(props: TextInputProps) {
     <TextInput
       placeholderTextColor={theme.textMuted}
       {...props}
-      style={[
-        styles.input,
-        { backgroundColor: theme.backgroundElement, color: theme.text },
-        props.style,
-      ]}
+      style={[styles.input, { backgroundColor: theme.card, color: theme.text }, props.style]}
     />
   );
 }
 
 type ButtonProps = PressableProps & {
   title: string;
-  variant?: 'primary' | 'secondary' | 'danger';
+  /** primary = filled tint, secondary = gray, danger = red text on gray, plain = tinted text only. */
+  variant?: 'primary' | 'secondary' | 'danger' | 'plain';
 };
 
+/** iOS-style large button: 50pt tall, 12pt continuous corners, 17pt semibold label. */
 export function Button({ title, variant = 'primary', disabled, ...props }: ButtonProps) {
   const theme = useTheme();
-  const bg =
-    variant === 'primary' ? theme.text : variant === 'danger' ? 'transparent' : theme.backgroundElement;
-  const fg = variant === 'primary' ? theme.background : variant === 'danger' ? theme.expense : theme.text;
+  const bg = variant === 'primary' ? theme.accent : variant === 'plain' ? 'transparent' : theme.backgroundElement;
+  const fg = variant === 'primary' ? '#ffffff' : variant === 'danger' ? theme.expense : theme.accent;
   return (
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
       {...props}
-      style={({ pressed }) => [
-        styles.button,
-        { backgroundColor: bg, borderColor: variant === 'danger' ? theme.expense + '66' : 'transparent' },
-        pressed && [styles.lit, { borderColor: variant === 'primary' ? theme.accent : theme.text }],
-        disabled && styles.dimmed,
-      ]}>
-      <ThemedText type="smallBold" style={[styles.buttonLabel, { color: fg }]}>
+      style={({ pressed }) => [styles.button, { backgroundColor: bg }, pressed && styles.pressed, disabled && styles.disabled]}>
+      <ThemedText type="headline" style={{ color: fg }}>
         {title}
       </ThemedText>
     </Pressable>
   );
 }
 
-/** Panel surface for grouping content. */
-export function Card({ style, ...props }: ViewProps) {
-  const theme = useTheme();
-  return (
-    <View
-      {...props}
-      style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }, style]}
-    />
-  );
+/** Destructive button that asks first, the iOS way (alert on device, confirm() on web). */
+export function DeleteButton({
+  title,
+  message,
+  onConfirm,
+  disabled,
+}: {
+  title: string;
+  message?: string;
+  onConfirm: () => void;
+  disabled?: boolean;
+}) {
+  async function ask() {
+    const ok =
+      Platform.OS === 'web'
+        ? window.confirm(message ? `${title}?\n\n${message}` : `${title}?`)
+        : await new Promise<boolean>((resolve) =>
+            Alert.alert(`${title}?`, message, [
+              { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+              { text: 'Delete', style: 'destructive', onPress: () => resolve(true) },
+            ])
+          );
+    if (ok) onConfirm();
+  }
+  return <Button title={title} variant="danger" disabled={disabled} onPress={ask} />;
 }
 
-/** Section header: a small diamond, the tracked title, then a hairline rule running to the edge. */
-export function SectionTitle({ title, right }: { title: string; right?: ReactNode }) {
+/** Inset grouped surface: white (or elevated gray in dark mode), no border, continuous corners. */
+export function Card({ style, ...props }: ViewProps) {
   const theme = useTheme();
+  return <View {...props} style={[styles.card, { backgroundColor: theme.card }, style]} />;
+}
+
+/** Section header above a group: bold Title 3, with an optional trailing action (e.g. "See All"). */
+export function SectionTitle({ title, right }: { title: string; right?: ReactNode }) {
   return (
     <View style={styles.sectionTitle}>
-      <Diamond color={theme.textMuted} />
-      <ThemedText type="label" themeColor="textSecondary">
+      <ThemedText type="title3" style={styles.flex}>
         {title}
       </ThemedText>
-      <View style={[styles.rule, { backgroundColor: theme.border }]} />
       {right}
     </View>
   );
 }
 
-/** The app's one repeated motif: a small rotated square, echoing the facets of the Ghost mark. */
-export function Diamond({ color, size = 6 }: { color: string; size?: number }) {
-  return <View style={{ width: size, height: size, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />;
-}
-
 /**
- * Stat readout: tracked label above a big number, on a panel with a thin top edge. `special` marks a record or
- * streak in the special (gold) color, the way Destiny reserves gold for exotics.
+ * Health-style metric tile: a small tinted label on top, then a big rounded number.
+ * `special` tints the number too, for records and streaks.
  */
 export function StatTile({
   value,
   label,
   special,
+  tint,
   style,
 }: {
   value: string;
   label: string;
   special?: boolean;
+  tint?: string;
   style?: ViewProps['style'];
 }) {
   const theme = useTheme();
-  const edge = special ? theme.special : theme.textMuted;
+  const color = tint ?? (special ? theme.special : theme.textSecondary);
   return (
-    <View style={[styles.tile, { backgroundColor: theme.card, borderColor: theme.border, borderTopColor: edge }, style]}>
-      <ThemedText type="label" themeColor="textMuted" numberOfLines={1}>
+    <View style={[styles.tile, { backgroundColor: theme.card }, style]}>
+      <ThemedText type="label" style={{ color }} numberOfLines={1}>
         {label}
       </ThemedText>
       <ThemedText style={[styles.tileValue, special && { color: theme.special }]} numberOfLines={1} adjustsFontSizeToFit>
@@ -123,92 +134,21 @@ export function StatGrid({ children }: { children: ReactNode }) {
   return <View style={styles.tiles}>{children}</View>;
 }
 
-/** Progress shown as discrete segments rather than one long bar, so it can be read at a glance. */
-export function SegmentBar({
-  value,
-  color,
-  segments = 10,
-  style,
-}: {
-  value: number;
-  color: string;
-  segments?: number;
-  style?: ViewProps['style'];
-}) {
+/** Thin rounded progress bar, as in Apple's Fitness and Screen Time. */
+export function ProgressBar({ value, color, style }: { value: number; color: string; style?: ViewProps['style'] }) {
   const theme = useTheme();
-  const filled = Math.max(0, Math.min(1, value)) * segments;
+  const pct = Math.max(0, Math.min(1, value)) * 100;
   return (
-    <View style={[styles.segments, style]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }}>
-      {Array.from({ length: segments }, (_, i) => {
-        const part = Math.max(0, Math.min(1, filled - i));
-        return (
-          <View key={i} style={[styles.segment_, { backgroundColor: theme.backgroundElement }]}>
-            {part > 0 && <View style={[styles.segmentFill, { width: `${part * 100}%`, backgroundColor: color }]} />}
-          </View>
-        );
-      })}
+    <View
+      style={[styles.track, { backgroundColor: theme.backgroundElement }, style]}
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}>
+      <View style={[styles.fill, { width: `${pct}%`, backgroundColor: color }]} />
     </View>
   );
 }
 
-/**
- * Hold-to-confirm: the button fills while held and fires only once full. Replaces "are you sure?" dialogs
- * for destructive actions. Letting go early drains it back.
- */
-export function HoldButton({
-  title,
-  onConfirm,
-  duration = 900,
-  disabled,
-}: {
-  title: string;
-  onConfirm: () => void;
-  duration?: number;
-  disabled?: boolean;
-}) {
-  const theme = useTheme();
-  const [progress] = useState(() => new Animated.Value(0));
-  const [holding, setHolding] = useState(false);
-
-  function start() {
-    setHolding(true);
-    Animated.timing(progress, { toValue: 1, duration, easing: Easing.linear, useNativeDriver: false }).start(({ finished }) => {
-      if (!finished) return;
-      setHolding(false);
-      progress.setValue(0);
-      onConfirm();
-    });
-  }
-  function cancel() {
-    setHolding(false);
-    Animated.timing(progress, { toValue: 0, duration: 200, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
-  }
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityHint="Press and hold to confirm"
-      accessibilityActions={[{ name: 'activate' }]}
-      onAccessibilityAction={onConfirm}
-      disabled={disabled}
-      onPressIn={start}
-      onPressOut={cancel}
-      style={[styles.button, styles.hold, { borderColor: theme.expense + '99' }, holding && styles.lit, disabled && styles.dimmed]}>
-      <Animated.View
-        style={[
-          styles.holdFill,
-          { backgroundColor: theme.expense + '55', width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) },
-        ]}
-      />
-      <ThemedText type="smallBold" style={[styles.buttonLabel, { color: theme.expense }]}>
-        {holding ? 'Keep holding…' : `Hold to ${title.toLowerCase()}`}
-      </ThemedText>
-    </Pressable>
-  );
-}
-
-/** Squared selectable option. */
+/** Capsule-shaped selectable option. */
 export function Chip({
   label,
   selected,
@@ -221,6 +161,7 @@ export function Chip({
   color?: string;
 }) {
   const theme = useTheme();
+  const tint = color ?? theme.accent;
   return (
     <Pressable
       accessibilityRole="button"
@@ -228,20 +169,17 @@ export function Chip({
       onPress={onPress}
       style={({ pressed }) => [
         styles.chip,
-        {
-          backgroundColor: selected ? theme.text : theme.backgroundElement,
-          borderColor: selected ? theme.text : color ?? 'transparent',
-        },
-        pressed && styles.dimmed,
+        { backgroundColor: selected ? tint : theme.backgroundElement },
+        pressed && styles.pressed,
       ]}>
-      <ThemedText type="small" style={{ color: selected ? theme.background : theme.text }}>
+      <ThemedText type="small" style={{ color: selected ? '#ffffff' : theme.text, fontWeight: selected ? 600 : 400 }}>
         {label}
       </ThemedText>
     </Pressable>
   );
 }
 
-/** Segmented control with equal-width options. */
+/** iOS segmented control: gray track, raised white (dark: gray) thumb, 13pt labels. */
 export function Segmented<T extends string>({
   options,
   value,
@@ -252,18 +190,19 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   const theme = useTheme();
+  const dark = theme.background === '#000000';
   return (
-    <View style={[styles.segmented, { backgroundColor: theme.backgroundElement }]}>
+    <View style={[styles.segmented, { backgroundColor: theme.backgroundElement }]} accessibilityRole="tablist">
       {options.map((o) => {
         const selected = o.value === value;
         return (
           <Pressable
             key={o.value}
-            accessibilityRole="button"
+            accessibilityRole="tab"
             accessibilityState={{ selected }}
             onPress={() => onChange(o.value)}
-            style={[styles.segment, selected && { backgroundColor: theme.card }]}>
-            <ThemedText type="smallBold" themeColor={selected ? 'text' : 'textSecondary'}>
+            style={[styles.segment, selected && [styles.thumb, { backgroundColor: dark ? '#636366' : '#ffffff' }]]}>
+            <ThemedText type="label" themeColor="text" style={{ fontWeight: selected ? 600 : 500 }}>
               {o.label}
             </ThemedText>
           </Pressable>
@@ -274,68 +213,68 @@ export function Segmented<T extends string>({
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   input: {
+    ...continuous,
     borderRadius: Radius.medium,
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.three,
-    fontSize: 16,
-    fontFamily: Typefaces.body,
+    paddingVertical: 13,
+    fontSize: 17,
   },
   button: {
+    ...continuous,
+    minHeight: 50,
     borderRadius: Radius.medium,
-    borderWidth: 1,
-    paddingVertical: Spacing.three,
+    paddingHorizontal: Spacing.three,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  // Touch feedback with light, not dimming: the control swells slightly and its edge lights up.
-  lit: { transform: [{ scale: 1.02 }] },
-  hold: { overflow: 'hidden', backgroundColor: 'transparent' },
-  holdFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  tile: {
-    flexBasis: '47%',
-    flexGrow: 1,
-    gap: Spacing.one,
-    padding: Spacing.three,
-    borderRadius: Radius.small,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderTopWidth: 2,
-  },
-  tileValue: { fontSize: 26, lineHeight: 32, fontWeight: 700, fontVariant: ['tabular-nums'] },
-  segments: { flexDirection: 'row', gap: 2, height: 6 },
-  segment_: { flex: 1, overflow: 'hidden', borderRadius: 1 },
-  segmentFill: { height: '100%' },
-  rule: { flex: 1, height: StyleSheet.hairlineWidth },
-  // Callsign-style labels: uppercase and widely tracked.
-  buttonLabel: { textTransform: 'uppercase', letterSpacing: 1.6 },
-  dimmed: { opacity: 0.6 },
+  pressed: { opacity: 0.6 },
+  disabled: { opacity: 0.4 },
   card: {
+    ...continuous,
     borderRadius: Radius.large,
-    borderWidth: StyleSheet.hairlineWidth,
     padding: Spacing.three,
   },
   sectionTitle: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'baseline',
     gap: Spacing.two,
     paddingHorizontal: Spacing.one,
+    marginTop: Spacing.two,
+    marginBottom: -Spacing.one,
   },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two + Spacing.one },
+  tile: {
+    ...continuous,
+    flexBasis: '46%',
+    flexGrow: 1,
+    gap: Spacing.one,
+    padding: Spacing.three,
+    borderRadius: Radius.large,
+  },
+  tileValue: { fontSize: 28, lineHeight: 34, fontWeight: 700, fontVariant: ['tabular-nums'] },
+  track: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 3 },
   chip: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Radius.small,
-    borderWidth: 1,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 999,
   },
   segmented: {
+    ...continuous,
     flexDirection: 'row',
-    borderRadius: Radius.medium,
-    padding: Spacing.one,
-    gap: Spacing.one,
+    borderRadius: 9,
+    padding: 2,
   },
   segment: {
+    ...continuous,
     flex: 1,
     alignItems: 'center',
-    paddingVertical: Spacing.two,
-    borderRadius: Radius.small,
+    paddingVertical: 6,
+    borderRadius: 7,
+  },
+  thumb: {
+    boxShadow: '0 3px 8px rgba(0,0,0,0.12), 0 3px 1px rgba(0,0,0,0.04)',
   },
 });

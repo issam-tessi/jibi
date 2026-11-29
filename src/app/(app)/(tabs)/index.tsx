@@ -1,330 +1,332 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, type Href } from 'expo-router';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 
-import { DayGroup } from '@/components/day-group';
+import { BalanceCard } from '@/components/balance-card';
 import { EntryRow } from '@/components/entry-row';
-import { MonthCalendar } from '@/components/month-calendar';
+import { ProfileButton } from '@/components/profile-button';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Card, SectionTitle, Segmented } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { Card, ProgressBar, SectionTitle } from '@/components/ui';
+import { Fonts, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { Database } from '@/lib/database.types';
-import { addDays, formatDay, formatMonth, formatWeek, monthRange, today, weekStart } from '@/lib/dates';
-import { formatMoney, minorDigits } from '@/lib/money';
+import { monthRange, toISODate, today, weekStart } from '@/lib/dates';
 import { db } from '@/lib/db';
+import { formatMoney } from '@/lib/money';
+import { PRAYERS, cityById, formatCountdown, nextPrayer } from '@/lib/prayer-times';
+import { useCigarettes } from '@/providers/cigarette-provider';
 import { useFinance, type Entry } from '@/providers/finance-provider';
-import { usePreferences, type HomeView } from '@/providers/preferences-provider';
+import { useGym } from '@/providers/gym-provider';
+import { usePreferences } from '@/providers/preferences-provider';
+import { usePrayers } from '@/providers/prayer-provider';
+import { MASKED, usePrivacy } from '@/providers/privacy-provider';
 
 type EntryType = 'income' | 'expense' | 'transfer';
-type ViewRow = Database['public']['Views']['entries']['Row'];
 
-export default function HomeScreen() {
-  const { activity, unsorted, balances, error, loading, history, undo, redo, withCategories } = useFinance();
-  const theme = useTheme();
-  const { homeView, weekStart: startsOn } = usePreferences();
-  const [view, setView] = useState<HomeView>(homeView);
-  const [anchor, setAnchor] = useState(today()); // the day the Day/Week/Month views are centred on
-  const [rangeRows, setRangeRows] = useState<ViewRow[]>([]);
-  const fmt = (v: number) => formatMoney(v, balances.currency);
+/** Summary: today at a glance across money, prayer, gym and smoking, like the Health app's Summary tab. */
+export default function SummaryScreen() {
+  const { activity, unsorted } = useFinance();
   const openEntry = (e: Entry) => router.push({ pathname: '/edit/[id]', params: { id: e.id } });
-
-  // Date range for the selected view.
-  const [y, m] = anchor.split('-').map(Number);
-  const range =
-    view === 'day'
-      ? { from: anchor, to: addDays(anchor, 1) }
-      : view === 'week'
-        ? { from: weekStart(anchor, startsOn), to: addDays(weekStart(anchor, startsOn), 7) }
-        : monthRange(y, m - 1);
-
-  useEffect(() => {
-    if (view === 'recent') return;
-    let cancelled = false;
-    db
-      .from('entries')
-      .select('*')
-      .gte('occurred_on', range.from)
-      .lt('occurred_on', range.to)
-      .order('occurred_on', { ascending: false })
-      .order('created_at', { ascending: false })
-      .then(({ data }) => !cancelled && setRangeRows(data ?? []));
-    return () => {
-      cancelled = true;
-    };
-  }, [view, range.from, range.to, activity]);
-
-  const rangeEntries = withCategories(rangeRows);
-
-  // Undo = newest action not yet undone; Redo = the undone action closest to it.
-  const lastDone = history.find((a) => !a.undone);
-  const undoneRun = history.slice(0, lastDone ? history.indexOf(lastDone) : history.length);
-  const nextRedo = undoneRun[undoneRun.length - 1];
-
-  function step(direction: -1 | 1) {
-    if (view === 'day') setAnchor(addDays(anchor, direction));
-    else if (view === 'week') setAnchor(addDays(anchor, 7 * direction));
-    else setAnchor(monthRange(y, m - 1 + direction).from);
-  }
-  const atPresent = range.to > today();
-  const navLabel =
-    view === 'day' ? formatDay(anchor) : view === 'week' ? formatWeek(weekStart(anchor, startsOn)) : formatMonth(y, m - 1);
+  const date = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
-    <Screen>
-      <View style={styles.actions}>
-        <ActionButton type="income" icon="＋" label="Add money" />
-        <ActionButton type="expense" icon="−" label="Payment" />
-        <ActionButton type="transfer" icon="⇄" label="Move" />
-      </View>
-
-      {error && <ThemedText type="small">{error}</ThemedText>}
+    <Screen title="Summary" subtitle={date} right={<ProfileButton />}>
+      <BalanceCard />
+      <QuickActions />
 
       {unsorted.length > 0 && (
-        <>
-          <SectionTitle
-            title={`To sort · ${unsorted.length}`}
-            right={
-              <ThemedText type="small" themeColor="textSecondary">
-                {fmt(unsorted.reduce((s, e) => s - e.amount_cents, 0))}
+        <Pressable
+          onPress={() => router.push('/money')}
+          accessibilityRole="button"
+          style={({ pressed }) => pressed && styles.pressed}>
+          <Card style={styles.notice}>
+            <ThemedText style={styles.noticeIcon}>🏷️</ThemedText>
+            <View style={styles.flex}>
+              <ThemedText type="headline">
+                {unsorted.length} payment{unsorted.length === 1 ? '' : 's'} to sort
               </ThemedText>
-            }
-          />
-          <Card style={styles.list}>
-            <ThemedText type="small" themeColor="textSecondary">
-              Tap a payment to give it a category, so your stats stay accurate.
-            </ThemedText>
-            {unsorted.slice(0, 3).map((e) => (
-              <EntryRow key={e.id} entry={e} onPress={() => openEntry(e)} />
-            ))}
-            {unsorted.length > 3 && (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.more}>
-                ＋{unsorted.length - 3} more to sort
-              </ThemedText>
-            )}
+              <ThemedText type="label">Give them a category so your insights stay accurate.</ThemedText>
+            </View>
+            <Chevron />
           </Card>
-        </>
+        </Pressable>
       )}
 
-      <View style={styles.activityHeader}>
-        <ThemedText type="smallBold" style={styles.flex}>
-          Activity
-        </ThemedText>
-        <ToolButton label="↶ Undo" disabled={!lastDone} onPress={() => lastDone && undo(lastDone.groupId)} />
-        <ToolButton label="↷ Redo" disabled={!nextRedo} onPress={() => nextRedo && redo(nextRedo.groupId)} />
-        <ToolButton label="🕘 History" onPress={() => router.push('/history')} />
+      <SectionTitle title="Today" />
+      <View style={styles.grid}>
+        <PrayerTile />
+        <GymTile />
+        <SpentTile />
+        <SmokingTile />
       </View>
 
-      <Segmented
-        options={[
-          { value: 'recent', label: 'Recent' },
-          { value: 'day', label: 'Day' },
-          { value: 'week', label: 'Week' },
-          { value: 'month', label: 'Month' },
-        ]}
-        value={view}
-        onChange={setView}
-      />
-
-      {view !== 'recent' && (
-        <View style={styles.nav}>
-          <NavArrow label="‹" onPress={() => step(-1)} />
-          <ThemedText type="smallBold" style={styles.navLabel}>
-            {navLabel}
+      <SectionTitle title="Recent Activity" right={<SeeAll href="/money" />} />
+      <Card style={styles.list}>
+        {activity.length === 0 ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Nothing yet. Tap Add Money to set your starting balance.
           </ThemedText>
-          <NavArrow label="›" disabled={atPresent} onPress={() => step(1)} />
-          {anchor !== today() && (
-            <Pressable onPress={() => setAnchor(today())} hitSlop={8}>
-              <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                Today
-              </ThemedText>
-            </Pressable>
-          )}
-        </View>
-      )}
-
-      {view === 'recent' &&
-        (!loading && activity.length === 0 ? (
-          <Card>
-            <ThemedText type="small" themeColor="textSecondary">
-              Nothing yet. Start with “Add money” to set your balance.
-            </ThemedText>
-          </Card>
         ) : (
-          groupByDay(activity).map(([day, entries]) => (
-            <DayGroup key={day} date={day} entries={entries} onOpen={openEntry} />
-          ))
-        ))}
-
-      {view === 'day' &&
-        (rangeEntries.length === 0 ? (
-          <Card>
-            <ThemedText type="small" themeColor="textSecondary">
-              Nothing recorded on {formatDay(anchor)}.
-            </ThemedText>
-          </Card>
-        ) : (
-          <DayGroup key={anchor} date={anchor} entries={rangeEntries} onOpen={openEntry} startExpanded />
-        ))}
-
-      {view === 'week' && (
-        <>
-          <PeriodSummary entries={rangeEntries} fmt={fmt} />
-          {groupByDay(rangeEntries).map(([day, entries]) => (
-            <DayGroup key={day} date={day} entries={entries} onOpen={openEntry} />
-          ))}
-          {rangeEntries.length === 0 && (
-            <Card>
-              <ThemedText type="small" themeColor="textSecondary">
-                Nothing recorded this week.
-              </ThemedText>
-            </Card>
-          )}
-        </>
-      )}
-
-      {view === 'month' && (
-        <>
-          <PeriodSummary entries={rangeEntries} fmt={fmt} />
-          <Card>
-            <MonthCalendar
-              year={y}
-              month={m - 1}
-              spentByDay={spentByDay(rangeEntries)}
-              formatCompact={(v) => String(Math.round(v / 10 ** minorDigits(balances.currency)))}
-              onSelectDay={(iso) => {
-                setAnchor(iso);
-                setView('day');
-              }}
-            />
-            <ThemedText type="small" themeColor="textMuted" style={styles.calendarHint}>
-              Darker = more spent (in DT). Tap a day to see and edit its entries.
-            </ThemedText>
-          </Card>
-        </>
-      )}
+          activity.slice(0, 4).map((e) => <EntryRow key={e.id} entry={e} onPress={() => openEntry(e)} />)
+        )}
+      </Card>
     </Screen>
   );
 }
 
-function PeriodSummary({ entries, fmt }: { entries: Entry[]; fmt: (v: number) => string }) {
-  const spent = entries.filter((e) => e.kind === 'expense').reduce((s, e) => s - e.amount_cents, 0);
-  const added = entries.filter((e) => e.kind === 'income').reduce((s, e) => s + e.amount_cents, 0);
+function QuickActions() {
+  const theme = useTheme();
+  const actions: { type: EntryType; glyph: string; label: string; tint: string }[] = [
+    { type: 'income', glyph: '+', label: 'Add Money', tint: theme.income },
+    { type: 'expense', glyph: '−', label: 'Payment', tint: theme.expense },
+    { type: 'transfer', glyph: '⇄', label: 'Move', tint: theme.savings },
+  ];
   return (
-    <View style={styles.summary}>
-      <Card style={styles.summaryTile}>
-        <ThemedText type="small" themeColor="textSecondary">
-          Added
-        </ThemedText>
-        <ThemedText type="smallBold">+{fmt(added)}</ThemedText>
-      </Card>
-      <Card style={styles.summaryTile}>
-        <ThemedText type="small" themeColor="textSecondary">
-          Spent
-        </ThemedText>
-        <ThemedText type="smallBold">−{fmt(spent)}</ThemedText>
-      </Card>
-      <Card style={styles.summaryTile}>
-        <ThemedText type="small" themeColor="textSecondary">
-          Entries
-        </ThemedText>
-        <ThemedText type="smallBold">{entries.length}</ThemedText>
-      </Card>
+    <View style={styles.actions}>
+      {actions.map((a) => (
+        <Pressable
+          key={a.type}
+          accessibilityRole="button"
+          accessibilityLabel={a.label}
+          onPress={() => router.push({ pathname: '/entry', params: { type: a.type } })}
+          style={({ pressed }) => [styles.action, { backgroundColor: theme.card }, pressed && styles.pressed]}>
+          <View style={[styles.actionIcon, { backgroundColor: a.tint }]}>
+            <ThemedText style={styles.actionGlyph}>{a.glyph}</ThemedText>
+          </View>
+          <ThemedText type="label" themeColor="text" style={styles.actionLabel}>
+            {a.label}
+          </ThemedText>
+        </Pressable>
+      ))}
     </View>
   );
 }
 
-function ActionButton({ type, icon, label }: { type: EntryType; icon: string; label: string }) {
+/** Health-style highlight tile: tinted title row with a chevron, big rounded value, then a detail line. */
+function Tile({
+  title,
+  icon,
+  tint,
+  href,
+  value,
+  unit,
+  detail,
+  children,
+}: {
+  title: string;
+  icon: string;
+  tint: string;
+  href: Href;
+  value: string;
+  unit?: string;
+  detail?: string;
+  children?: ReactNode;
+}) {
   const theme = useTheme();
-  const tint = type === 'income' ? theme.income : type === 'expense' ? theme.expense : theme.savings;
   return (
     <Pressable
+      onPress={() => router.push(href)}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={() => router.push({ pathname: '/entry', params: { type } })}
-      style={({ pressed }) => [
-        styles.action,
-        { backgroundColor: theme.card, borderColor: theme.border },
-        pressed && styles.pressed,
-      ]}>
-      <View style={[styles.actionIcon, { backgroundColor: tint }]}>
-        <ThemedText style={styles.actionIconText}>{icon}</ThemedText>
+      accessibilityLabel={`${title}: ${value}${unit ? ` ${unit}` : ''}${detail ? `, ${detail}` : ''}`}
+      style={({ pressed }) => [styles.tile, { backgroundColor: theme.card }, pressed && styles.pressed]}>
+      <View style={styles.tileHeader}>
+        <ThemedText type="smallBold" style={[styles.flex, { color: tint }]} numberOfLines={1}>
+          {icon} {title}
+        </ThemedText>
+        <Chevron />
       </View>
-      <ThemedText type="smallBold">{label}</ThemedText>
+      <View style={styles.tileBody}>
+        <View style={styles.flex}>
+          <ThemedText style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>
+            {value}
+            {unit && <ThemedText type="small" themeColor="textSecondary">{` ${unit}`}</ThemedText>}
+          </ThemedText>
+          {detail && (
+            <ThemedText type="label" numberOfLines={2}>
+              {detail}
+            </ThemedText>
+          )}
+        </View>
+        {children}
+      </View>
     </Pressable>
   );
 }
 
-function ToolButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+function PrayerTile() {
+  const { logs } = usePrayers();
+  const { prayerCity } = usePreferences();
+  const city = cityById(prayerCity);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const { prayer, minutes } = nextPrayer(now, city.lat, city.lng);
+  const day = today();
+  const done = PRAYERS.filter((p) => {
+    const s = logs.find((l) => l.day === day && l.prayer === p.key)?.status;
+    return s && s !== 'missed';
+  }).length;
+  const tint = '#5856d6';
+  return (
+    <Tile
+      title="Prayer"
+      icon="🌙"
+      tint={tint}
+      href="/prayer"
+      value={`${done}`}
+      unit="of 5"
+      detail={`${prayer.name} in ${formatCountdown(minutes)}`}>
+      <Ring progress={done / 5} color={tint} />
+    </Tile>
+  );
+}
+
+function GymTile() {
+  const { visits } = useGym();
+  const { weekStart: startsOn, gymGoal } = usePreferences();
+  const thisWeek = weekStart(today(), startsOn);
+  const done = visits.filter((v) => weekStart(toISODate(new Date(v.visited_at)), startsOn) === thisWeek).length;
+  const tint = '#ff9500';
+  return (
+    <Tile
+      title="Gym"
+      icon="🏋️"
+      tint={tint}
+      href="/health?section=gym"
+      value={`${done}`}
+      unit={`of ${gymGoal}`}
+      detail={done >= gymGoal ? 'Weekly goal reached' : 'visits this week'}>
+      <Ring progress={done / gymGoal} color={tint} />
+    </Tile>
+  );
+}
+
+function SpentTile() {
+  const theme = useTheme();
+  const { balances, activity } = useFinance();
+  const { locked } = usePrivacy();
+  const [spent, setSpent] = useState<number | null>(null);
+  const now = new Date();
+  const { from, to } = monthRange(now.getFullYear(), now.getMonth());
+  useEffect(() => {
+    let cancelled = false;
+    db
+      .from('entries')
+      .select('*')
+      .gte('occurred_on', from)
+      .lt('occurred_on', to)
+      .then(({ data }) => {
+        if (cancelled) return;
+        setSpent((data ?? []).filter((e) => e.kind === 'expense').reduce((s, e) => s - (e.amount_cents ?? 0), 0));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [from, to, activity]);
+  const month = now.toLocaleDateString(undefined, { month: 'long' });
+  return (
+    <Tile
+      title="Spent"
+      icon="💸"
+      tint={theme.expense}
+      href="/money"
+      value={locked ? MASKED : spent === null ? '—' : formatMoney(spent, balances.currency)}
+      detail={`in ${month}`}
+    />
+  );
+}
+
+function SmokingTile() {
+  const { smokes, stock } = useCigarettes();
+  const day = today();
+  const n = smokes.filter((s) => toISODate(new Date(s.smoked_at)) === day).length;
+  const left = Object.values(stock).reduce((s, v) => s + Math.max(0, v), 0);
+  return (
+    <Tile
+      title="Smoking"
+      icon="🚬"
+      tint="#8e8e93"
+      href="/health?section=smoking"
+      value={`${n}`}
+      unit="today"
+      detail={`${left} left in your stash`}>
+      {left > 0 && <ProgressBar value={Math.min(1, left / 20)} color="#8e8e93" style={styles.stash} />}
+    </Tile>
+  );
+}
+
+/** Small activity ring, as in Apple Fitness. */
+function Ring({ progress, color }: { progress: number; color: string }) {
+  const r = 17;
+  const c = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(1, progress));
+  return (
+    <Svg width={44} height={44} viewBox="0 0 44 44">
+      <Circle cx="22" cy="22" r={r} stroke={color} strokeOpacity={0.2} strokeWidth="6" fill="none" />
+      {p > 0 && (
+        <Circle
+          cx="22"
+          cy="22"
+          r={r}
+          stroke={color}
+          strokeWidth="6"
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${c * p} ${c}`}
+          transform="rotate(-90 22 22)"
+        />
+      )}
+    </Svg>
+  );
+}
+
+function Chevron() {
+  const theme = useTheme();
+  return <ThemedText style={[styles.chevron, { color: theme.textMuted }]}>›</ThemedText>;
+}
+
+function SeeAll({ href }: { href: Href }) {
   const theme = useTheme();
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      style={({ pressed }) => [
-        styles.tool,
-        { backgroundColor: theme.backgroundElement },
-        pressed && styles.pressed,
-        disabled && styles.disabled,
-      ]}>
-      <ThemedText type="small">{label}</ThemedText>
+    <Pressable onPress={() => router.push(href)} hitSlop={8} accessibilityRole="button">
+      <ThemedText style={{ color: theme.accent }}>See All</ThemedText>
     </Pressable>
   );
-}
-
-function NavArrow({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      hitSlop={8}
-      accessibilityRole="button"
-      accessibilityLabel={label === '‹' ? 'Previous' : 'Next'}
-      style={[styles.arrow, { backgroundColor: theme.backgroundElement }, disabled && styles.disabled]}>
-      <ThemedText type="smallBold">{label}</ThemedText>
-    </Pressable>
-  );
-}
-
-function groupByDay(entries: Entry[]) {
-  const groups = new Map<string, Entry[]>();
-  for (const e of entries) groups.set(e.occurred_on, [...(groups.get(e.occurred_on) ?? []), e]);
-  return [...groups.entries()];
-}
-
-function spentByDay(entries: Entry[]) {
-  const map = new Map<string, number>();
-  for (const e of entries)
-    if (e.kind === 'expense') map.set(e.occurred_on, (map.get(e.occurred_on) ?? 0) - e.amount_cents);
-  return map;
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  actions: { flexDirection: 'row', gap: Spacing.two },
+  pressed: { opacity: 0.6 },
+  actions: { flexDirection: 'row', gap: Spacing.two + Spacing.one },
   action: {
     flex: 1,
     alignItems: 'center',
     gap: Spacing.two,
     paddingVertical: Spacing.three,
     borderRadius: Radius.large,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderCurve: 'continuous',
   },
   actionIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  actionIconText: { color: '#ffffff', fontSize: 20, lineHeight: 24, fontWeight: 700 },
-  pressed: { opacity: 0.7 },
-  disabled: { opacity: 0.35 },
-  list: { paddingVertical: Spacing.two, gap: Spacing.one },
-  more: { paddingVertical: Spacing.one },
-  activityHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.one },
-  tool: { paddingVertical: Spacing.one + 2, paddingHorizontal: Spacing.two + 2, borderRadius: Radius.small },
-  nav: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  navLabel: { flex: 1, textAlign: 'center', fontSize: 16, textTransform: 'capitalize' },
-  arrow: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  summary: { flexDirection: 'row', gap: Spacing.two },
-  summaryTile: { flex: 1, gap: Spacing.half, paddingVertical: Spacing.two },
-  calendarHint: { marginTop: Spacing.two, textAlign: 'center' },
+  actionGlyph: { color: '#ffffff', fontSize: 22, lineHeight: 26, fontWeight: 600 },
+  actionLabel: { fontWeight: 600 },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  noticeIcon: { fontSize: 24, lineHeight: 30 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two + Spacing.one },
+  tile: {
+    flexBasis: '46%',
+    flexGrow: 1,
+    gap: Spacing.two,
+    padding: Spacing.three,
+    borderRadius: Radius.large,
+    borderCurve: 'continuous',
+  },
+  tileHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
+  tileBody: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
+  tileValue: { fontSize: 28, lineHeight: 34, fontWeight: 700, fontFamily: Fonts.rounded, fontVariant: ['tabular-nums'] },
+  stash: { width: 44, marginBottom: 6 },
+  chevron: { fontSize: 20, lineHeight: 22, fontWeight: 600 },
+  list: { paddingVertical: Spacing.two },
 });

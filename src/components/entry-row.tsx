@@ -49,7 +49,7 @@ export function EntryRow({ entry, onPress }: { entry: Entry; onPress?: () => voi
       onPress={onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      <View style={[styles.bubble, { backgroundColor: present.color + '26', borderColor: present.color }]}>
+      <View style={[styles.bubble, { backgroundColor: present.color + '2e' }]}>
         <ThemedText style={styles.icon}>{present.icon}</ThemedText>
       </View>
       <View style={styles.info}>
@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: Radius.small,
-    borderWidth: 1,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },

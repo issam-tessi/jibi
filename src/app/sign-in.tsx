@@ -4,7 +4,6 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleShee
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EyeIcon } from '@/components/eye-icon';
-import { GradientFill } from '@/components/gradient-fill';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Logo } from '@/components/logo';
@@ -34,7 +33,6 @@ export default function SignInScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <GradientFill from={theme.background} to={theme.backgroundTint} angle="diagonal" />
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.form}>
           {selected ? (
@@ -42,7 +40,7 @@ export default function SignInScreen() {
           ) : (
             <>
               <View style={styles.brand}>
-                <Logo size={72} />
+                <Logo size={84} />
                 <ThemedText style={styles.wordmark}>Ghost</ThemedText>
                 <ThemedText themeColor="textSecondary">Who’s using Ghost?</ThemedText>
               </View>
@@ -71,7 +69,7 @@ export default function SignInScreen() {
 
 function Avatar({ user, color, size }: { user: AppUser; color: string; size: number }) {
   return (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: color + '1F', borderColor: color + '66' }]}>
+    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: color + '24' }]}>
       <ThemedText style={{ fontSize: size * 0.48, lineHeight: size * 0.6 }}>{user.icon}</ThemedText>
     </View>
   );
@@ -90,9 +88,7 @@ function UserTile({ user, color, last, onPress }: { user: AppUser; color: string
       </View>
       <ThemedText type="smallBold">{user.display_name}</ThemedText>
       {!user.has_password ? (
-        <View style={[styles.badge, { backgroundColor: color }]}>
-          <ThemedText style={styles.badgeText}>NEW</ThemedText>
-        </View>
+        <ThemedText type="caption">New</ThemedText>
       ) : last ? (
         <ThemedText style={[styles.lastText, { color: theme.accent }]}>Last used</ThemedText>
       ) : (
@@ -132,9 +128,7 @@ function PasswordStep({ user, color, onBack }: { user: AppUser; color: string; o
   return (
     <>
       <Pressable onPress={onBack} hitSlop={8} accessibilityRole="button" style={styles.back}>
-        <ThemedText type="small" themeColor="textSecondary">
-          ‹ Not {user.display_name}?
-        </ThemedText>
+        <ThemedText style={{ color: theme.accent }}>‹ Not {user.display_name}?</ThemedText>
       </Pressable>
 
       <View style={styles.header}>
@@ -196,14 +190,12 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.four },
   form: { width: '100%', maxWidth: 420, gap: Spacing.four },
   brand: { alignItems: 'center', gap: Spacing.one },
-  wordmark: { fontSize: 30, lineHeight: 36, fontWeight: 700, letterSpacing: 6, textTransform: 'uppercase', marginTop: Spacing.two },
+  wordmark: { fontSize: 34, lineHeight: 41, fontWeight: 700, letterSpacing: 0.4, marginTop: Spacing.three },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: Spacing.two, rowGap: Spacing.four },
   tile: { width: 108, alignItems: 'center', gap: Spacing.one },
   ring: { borderWidth: 2, borderRadius: 999, padding: 3 },
-  avatar: { alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
-  badge: { paddingHorizontal: Spacing.two, paddingVertical: 1, borderRadius: 999 },
-  badgeText: { color: '#ffffff', fontSize: 10, lineHeight: 14, fontWeight: 800, letterSpacing: 0.6 },
-  lastText: { fontSize: 11, lineHeight: 16, fontWeight: 700 },
+  avatar: { alignItems: 'center', justifyContent: 'center' },
+  lastText: { fontSize: 12, lineHeight: 16, fontWeight: 600 },
   badgeSpacer: { height: 16 },
   back: { alignSelf: 'flex-start' },
   header: { alignItems: 'center', gap: Spacing.two },

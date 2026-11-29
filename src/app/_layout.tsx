@@ -1,9 +1,3 @@
-import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
-import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
-import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
-import { Rajdhani_600SemiBold } from '@expo-google-fonts/rajdhani/600SemiBold';
-import { Rajdhani_700Bold } from '@expo-google-fonts/rajdhani/700Bold';
-import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -46,21 +40,12 @@ function ThemedRoot() {
 function RootNavigator() {
   const { session, isLoading } = useAuth();
   const { ready } = usePreferences();
-  // If a font fails to load, carry on with the system font rather than hanging on the splash screen.
-  const [fontsLoaded, fontError] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Rajdhani_600SemiBold,
-    Rajdhani_700Bold,
-  });
-  const fontsReady = fontsLoaded || !!fontError;
 
   useEffect(() => {
-    if (!isLoading && ready && fontsReady) SplashScreen.hideAsync();
-  }, [isLoading, ready, fontsReady]);
+    if (!isLoading && ready) SplashScreen.hideAsync();
+  }, [isLoading, ready]);
 
-  if (isLoading || !ready || !fontsReady) return null;
+  if (isLoading || !ready) return null;
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

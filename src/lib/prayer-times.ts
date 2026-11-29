@@ -97,6 +97,25 @@ export function prayerTimes(date: Date, lat: number, lng: number) {
   };
 }
 
+/** The next prayer after `now` (rolling over to tomorrow's Fajr) and minutes until it. */
+export function nextPrayer(now: Date, lat: number, lng: number) {
+  const times = prayerTimes(now, lat, lng);
+  let next = PRAYERS.find((p) => times[p.key] > now);
+  let at = next ? times[next.key] : null;
+  if (!next || !at) {
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    next = PRAYERS[0];
+    at = prayerTimes(tomorrow, lat, lng).fajr;
+  }
+  const minutes = Math.max(0, Math.round((at.getTime() - now.getTime()) / 60000));
+  return { prayer: next, at, minutes };
+}
+
+/** "2h 05m" / "45m" */
+export function formatCountdown(minutes: number) {
+  return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m` : `${minutes}m`;
+}
+
 export function cityById(id: string) {
   return CITIES.find((c) => c.id === id) ?? CITIES[0];
 }

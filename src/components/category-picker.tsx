@@ -36,7 +36,7 @@ export function CategoryPicker({ categories, value, onChange, allowLater }: Prop
             style={({ pressed }) => [
               styles.tile,
               {
-                backgroundColor: selected ? t.color + '22' : theme.backgroundElement,
+                backgroundColor: selected ? t.color + '22' : theme.card,
                 borderColor: selected ? t.color : 'transparent',
               },
               pressed && styles.pressed,

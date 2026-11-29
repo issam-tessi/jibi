@@ -92,7 +92,7 @@ function CategoryRow({ category, onPress }: { category: Category; onPress: () =>
       accessibilityRole="button"
       accessibilityLabel={`Edit ${category.name}`}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      <View style={[styles.bubble, { backgroundColor: color + '26', borderColor: color }]}>
+      <View style={[styles.bubble, { backgroundColor: color + '2e' }]}>
         <ThemedText style={styles.rowIcon}>{category.icon}</ThemedText>
       </View>
       <ThemedText style={styles.rowName}>{category.name}</ThemedText>
@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: Radius.small,
-    borderWidth: 1.5,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },

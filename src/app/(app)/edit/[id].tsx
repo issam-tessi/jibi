@@ -7,7 +7,7 @@ import { EntryForm } from '@/components/entry-form';
 import { useEntryPresentation } from '@/components/entry-row';
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Button, HoldButton } from '@/components/ui';
+import { Button, DeleteButton } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { formatDay } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
@@ -68,7 +68,6 @@ function FullEdit({ entry }: { entry: Entry }) {
   const { saveEntry, deleteEntry } = useFinance();
   const title = entry.kind === 'income' ? 'Edit money added' : entry.kind === 'expense' ? 'Edit payment' : 'Edit move';
 
-  // Confirmed by holding the button, so no extra dialog.
   async function remove() {
     const err = await deleteEntry(entry);
     if (err) Alert.alert('Could not delete', err);
@@ -94,7 +93,7 @@ function FullEdit({ entry }: { entry: Entry }) {
           if (!err) router.back();
           return err;
         }}
-        footer={<HoldButton title="Delete entry" onConfirm={remove} />}
+        footer={<DeleteButton title="Delete entry" message="Your balance will be updated." onConfirm={remove} />}
       />
     </Sheet>
   );

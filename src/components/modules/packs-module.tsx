@@ -5,7 +5,7 @@ import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { BarChart } from '@/components/bar-chart';
 import { OpenPack, PackArt } from '@/components/cig-art';
 import { ThemedText } from '@/components/themed-text';
-import { Card, SectionTitle, SegmentBar, StatGrid, StatTile } from '@/components/ui';
+import { Card, SectionTitle, ProgressBar, StatGrid, StatTile } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { BRANDS, CIGS_PER_PACK, brandById, isCigaretteCategory } from '@/lib/cigarettes';
@@ -187,7 +187,7 @@ function Stats({ smokes, packs, fmt }: { smokes: CigSmoke[]; packs: CigPack[]; f
                 <ThemedText type="small" style={styles.flex}>
                   {b.name}
                 </ThemedText>
-                <SegmentBar value={share} color={theme.textSecondary} style={styles.track} />
+                <ProgressBar value={share} color={theme.textSecondary} style={styles.track} />
                 <ThemedText type="smallBold" style={styles.num}>
                   {n}
                 </ThemedText>

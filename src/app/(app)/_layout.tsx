@@ -28,6 +28,7 @@ export default function AppLayout() {
         <Stack.Screen name="smoke" options={{ presentation: 'modal' }} />
         <Stack.Screen name="workout" options={{ presentation: 'modal' }} />
         <Stack.Screen name="panic" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
       </Stack>
       </PanicProvider>
       </PrivacyProvider>

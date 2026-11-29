@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Card, Chip, SectionTitle, SegmentBar, StatGrid, StatTile } from '@/components/ui';
+import { Card, Chip, SectionTitle, ProgressBar, StatGrid, StatTile } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { PrayerName, PrayerStatus } from '@/lib/database.types';
 import { addDays, formatDay, shiftDay, today } from '@/lib/dates';
-import { CITIES, PRAYERS, cityById, hijriDate, prayerTimes } from '@/lib/prayer-times';
+import { CITIES, PRAYERS, cityById, formatCountdown, hijriDate, nextPrayer, prayerTimes } from '@/lib/prayer-times';
 import { usePreferences } from '@/providers/preferences-provider';
 import { usePrayers, type PrayerLog } from '@/providers/prayer-provider';
 
@@ -71,16 +71,8 @@ function NextPrayer({ lat, lng, cityName }: { lat: number; lng: number; cityName
     return () => clearInterval(t);
   }, []);
 
-  const times = prayerTimes(now, lat, lng);
-  let next = PRAYERS.find((p) => times[p.key] > now);
-  let at = next ? times[next.key] : null;
-  if (!next) {
-    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    next = PRAYERS[0];
-    at = prayerTimes(tomorrow, lat, lng).fajr;
-  }
-  const mins = Math.max(0, Math.round((at!.getTime() - now.getTime()) / 60000));
-  const left = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+  const { prayer: next, at, minutes } = nextPrayer(now, lat, lng);
+  const left = formatCountdown(minutes);
   const hijri = hijriDate(now);
 
   return (
@@ -93,7 +85,7 @@ function NextPrayer({ lat, lng, cityName }: { lat: number; lng: number; cityName
           {next.name} <ThemedText style={[styles.heroArabic, { color: theme.heroTextSecondary }]}>{next.arabic}</ThemedText>
         </ThemedText>
         <ThemedText type="small" style={{ color: theme.heroTextSecondary }}>
-          {hhmm(at!)} · in {left}
+          {hhmm(at)} · in {left}
           {hijri ? ` · ${hijri}` : ''}
         </ThemedText>
       </View>
@@ -242,7 +234,7 @@ function PrayerStats({ byDay }: { byDay: Map<string, Map<PrayerName, PrayerLog>>
             <ThemedText type="small" style={styles.barLabel}>
               {p.name}
             </ThemedText>
-            <SegmentBar value={p.n / GRID_DAYS} color={theme.income} style={styles.flex1} />
+            <ProgressBar value={p.n / GRID_DAYS} color={theme.income} style={styles.flex1} />
             <ThemedText type="smallBold" style={styles.num}>
               {p.n}
             </ThemedText>

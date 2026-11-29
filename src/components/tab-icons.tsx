@@ -72,3 +72,49 @@ export function WorkoutsIcon({ color, size = 26, strong }: IconProps) {
     </Svg>
   );
 }
+
+/** Tab-bar glyphs in the SF Symbols manner: outlined when idle, filled when selected. */
+const glyph = (color: string, filled?: boolean) => ({
+  fill: filled ? color : 'none',
+  stroke: color,
+  strokeWidth: 1.8,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+});
+
+export function SummaryIcon({ color, size = 26, strong }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...glyph(color, strong)}>
+      <Rect x="3" y="3" width="7.5" height="7.5" rx="2" />
+      <Rect x="13.5" y="3" width="7.5" height="7.5" rx="2" />
+      <Rect x="3" y="13.5" width="7.5" height="7.5" rx="2" />
+      <Rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" />
+    </Svg>
+  );
+}
+
+export function MoneyIcon({ color, size = 26, strong }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...glyph(color, strong)}>
+      <Rect x="2.5" y="5.5" width="19" height="14" rx="3" />
+      <Path d="M2.5 10h19" stroke={strong ? '#00000000' : color} />
+      <Rect x="15" y="12.5" width="4" height="3" rx="1" fill={strong ? '#ffffff' : 'none'} stroke={strong ? '#ffffff' : color} />
+    </Svg>
+  );
+}
+
+export function HealthIcon({ color, size = 26, strong }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...glyph(color, strong)}>
+      <Path d="M12 20.5s-8-4.7-8-10.6A4.4 4.4 0 0 1 12 7.3a4.4 4.4 0 0 1 8 2.6c0 5.9-8 10.6-8 10.6z" />
+    </Svg>
+  );
+}
+
+export function MoonIcon({ color, size = 26, strong }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...glyph(color, strong)}>
+      <Path d="M15.5 3.2A8.5 8.5 0 1 0 20.8 14a6.8 6.8 0 0 1-5.3-10.8z" />
+    </Svg>
+  );
+}

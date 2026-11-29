@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { IconPicker } from '@/components/icon-picker';
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Button, HoldButton, Input } from '@/components/ui';
+import { Button, DeleteButton, Input } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useCategoryColor, useTheme } from '@/hooks/use-theme';
 import { useFinance, type Category } from '@/providers/finance-provider';
@@ -53,7 +53,7 @@ function EditCategory({ category }: { category: Category }) {
   return (
     <Sheet title="Edit category">
       <View style={styles.preview}>
-        <View style={[styles.bubble, { backgroundColor: color + '26', borderColor: color }]}>
+        <View style={[styles.bubble, { backgroundColor: color + '2e' }]}>
           <ThemedText style={styles.previewIcon}>{icon}</ThemedText>
         </View>
         <ThemedText type="smallBold" style={styles.previewName}>
@@ -70,10 +70,12 @@ function EditCategory({ category }: { category: Category }) {
         </ThemedText>
       )}
       <Button title={busy ? 'Saving…' : 'Save changes'} disabled={busy} onPress={save} />
-      <HoldButton title="Delete category" disabled={busy} onConfirm={remove} />
-      <ThemedText type="small" themeColor="textMuted" style={styles.note}>
-        Payments in it move back to “To sort”.
-      </ThemedText>
+      <DeleteButton
+        title="Delete category"
+        message="Payments in it will move back to “To sort”."
+        disabled={busy}
+        onConfirm={remove}
+      />
     </Sheet>
   );
 }
@@ -84,11 +86,10 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: Radius.medium,
-    borderWidth: 2,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
   previewIcon: { fontSize: 34, lineHeight: 42 },
   previewName: { fontSize: 18 },
-  note: { textAlign: 'center' },
 });

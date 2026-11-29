@@ -5,7 +5,7 @@ import { CategoryPicker } from '@/components/category-picker';
 import { CigPurchaseFields, type CigPurchase } from '@/components/cig-purchase';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Input, Segmented } from '@/components/ui';
-import { Spacing, Typefaces } from '@/constants/theme';
+import { Fonts, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { BRANDS, isCigaretteCategory } from '@/lib/cigarettes';
 import { formatDay, shiftDay, today } from '@/lib/dates';
@@ -169,7 +169,7 @@ function PotPicker({
         {pots.map((p) => {
           const selected = value === p.value;
           const off = disabled === p.value;
-          const fg = selected ? theme.background : theme.text;
+          const fg = selected ? '#ffffff' : theme.text;
           return (
             <Pressable
               key={p.value}
@@ -179,7 +179,7 @@ function PotPicker({
               accessibilityState={{ selected, disabled: off }}
               style={[
                 styles.pot,
-                { backgroundColor: selected ? theme.text : theme.backgroundElement, opacity: off ? 0.35 : 1 },
+                { backgroundColor: selected ? theme.accent : theme.card, opacity: off ? 0.35 : 1 },
               ]}>
               <ThemedText style={styles.potIcon}>{p.icon}</ThemedText>
               <ThemedText type="smallBold" style={{ color: fg }}>
@@ -200,7 +200,7 @@ function DateStepper({ value, onChange }: { value: string; onChange: (date: stri
   const theme = useTheme();
   const isToday = value >= today();
   return (
-    <View style={[styles.dateRow, { backgroundColor: theme.backgroundElement }]}>
+    <View style={[styles.dateRow, { backgroundColor: theme.card }]}>
       <Pressable
         onPress={() => onChange(shiftDay(value, -1))}
         hitSlop={8}
@@ -243,8 +243,9 @@ const styles = StyleSheet.create({
   },
   sign: { fontSize: 40, lineHeight: 48, fontWeight: 700 },
   amountInput: {
-    fontSize: 53,
-    fontFamily: Typefaces.displayBold,
+    fontSize: 48,
+    fontWeight: 700,
+    fontFamily: Fonts.rounded,
     minWidth: 120,
     maxWidth: 260,
     textAlign: 'center',
@@ -253,12 +254,13 @@ const styles = StyleSheet.create({
   currency: { fontSize: 18 },
   block: { gap: Spacing.two },
   pots: { flexDirection: 'row', gap: Spacing.two },
-  pot: { flex: 1, alignItems: 'center', gap: Spacing.half, paddingVertical: Spacing.two, borderRadius: 4 },
+  pot: { flex: 1, alignItems: 'center', gap: Spacing.half, paddingVertical: Spacing.three, borderRadius: Radius.medium, borderCurve: 'continuous' },
   potIcon: { fontSize: 22, lineHeight: 28 },
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 4,
+    borderRadius: Radius.medium,
+    borderCurve: 'continuous',
     padding: Spacing.one,
   },
   dateArrow: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },

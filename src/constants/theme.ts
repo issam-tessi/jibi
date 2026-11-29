@@ -6,55 +6,54 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
+/**
+ * iOS system colors (Human Interface Guidelines). Grouped backgrounds, label hierarchy and system tints, so the
+ * app reads like a first-party Apple app in both modes.
+ */
 export const Colors = {
-  // Cool off-white "menu" light mode: slate ink, steel surfaces.
   light: {
-    text: '#0c111a',
-    textSecondary: '#4a5466',
-    textMuted: '#7d8796',
-    background: '#eef1f5',
-    backgroundElement: '#e2e7ee',
-    backgroundSelected: '#d3dae4',
-    card: '#f8fafc',
-    border: 'rgba(12,17,26,0.14)',
-    // Hero balance card
-    hero: '#16203a',
+    text: '#000000',
+    textSecondary: 'rgba(60,60,67,0.6)',
+    textMuted: '#8e8e93',
+    background: '#f2f2f7', // systemGroupedBackground
+    backgroundElement: 'rgba(118,118,128,0.12)', // tertiarySystemFill: inputs, segmented tracks, chips
+    backgroundSelected: 'rgba(118,118,128,0.2)',
+    card: '#ffffff', // secondarySystemGroupedBackground
+    border: 'rgba(60,60,67,0.18)', // separator
+    // Featured card (gym, prayer, workouts heroes)
+    hero: '#007aff',
     heroText: '#ffffff',
-    heroTextSecondary: '#a9b8d2',
+    heroTextSecondary: 'rgba(255,255,255,0.75)',
     // Money semantics (always paired with a sign/icon, never color alone)
-    income: '#006300',
-    expense: '#c23434',
-    savings: '#2a78d6',
-    unsorted: '#a8a69f',
-    // Ghost-eye blue: focus rings, active tab, links.
-    accent: '#1d8fd6',
-    // The one "special" color, like an exotic: records, streaks, goals reached. Never decoration.
-    special: '#a8820e',
-    // Faint steel tints that page and tab-bar gradients fade into.
-    backgroundTint: '#e1e7f0',
-    cardTint: '#f0f3f8',
+    income: '#248a3d', // accessible systemGreen for text on white
+    expense: '#ff3b30',
+    savings: '#007aff',
+    unsorted: '#aeaeb2',
+    accent: '#007aff',
+    special: '#ff9500',
+    backgroundTint: '#f2f2f7',
+    cardTint: '#ffffff',
   },
-  // Deep space slate with hairline steel borders and a Ghost-eye blue accent.
   dark: {
-    text: '#f2f4f7',
-    textSecondary: '#b4bdcb',
-    textMuted: '#7c8799',
-    background: '#0b0f18',
-    backgroundElement: '#1a2130',
-    backgroundSelected: '#263042',
-    card: '#121926',
-    border: 'rgba(200,215,240,0.16)',
-    hero: '#16223b',
+    text: '#ffffff',
+    textSecondary: 'rgba(235,235,245,0.6)',
+    textMuted: '#8e8e93',
+    background: '#000000',
+    backgroundElement: 'rgba(118,118,128,0.24)',
+    backgroundSelected: 'rgba(118,118,128,0.36)',
+    card: '#1c1c1e',
+    border: 'rgba(84,84,88,0.6)',
+    hero: '#0a84ff',
     heroText: '#ffffff',
-    heroTextSecondary: '#9fb0cc',
-    income: '#0ca30c',
-    expense: '#e66767',
-    savings: '#3987e5',
-    unsorted: '#5c5b57',
-    accent: '#7fd4ff',
-    special: '#e2c15a',
-    backgroundTint: '#121c30',
-    cardTint: '#18223a',
+    heroTextSecondary: 'rgba(255,255,255,0.75)',
+    income: '#30d158',
+    expense: '#ff453a',
+    savings: '#0a84ff',
+    unsorted: '#636366',
+    accent: '#0a84ff',
+    special: '#ff9f0a',
+    backgroundTint: '#000000',
+    cardTint: '#1c1c1e',
   },
 } as const;
 
@@ -96,8 +95,9 @@ export const Fire = {
  * Category N always uses slot N; never cycle — categories without a slot fold into "Other".
  */
 export const CategoryPalette = {
-  light: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#4a3aa7', '#e34948'],
-  dark: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'],
+  // iOS system blue, orange, green, yellow, pink, teal, indigo, red.
+  light: ['#007aff', '#ff9500', '#34c759', '#ffcc00', '#ff2d55', '#30b0c7', '#5856d6', '#ff3b30'],
+  dark: ['#0a84ff', '#ff9f0a', '#30d158', '#ffd60a', '#ff375f', '#40c8e0', '#5e5ce6', '#ff453a'],
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
@@ -127,23 +127,6 @@ export const Fonts = Platform.select({
   },
 });
 
-/**
- * App typefaces, loaded in the root layout. Each weight is its own family, so pick one here instead of
- * setting `fontWeight` (ThemedText does this for you).
- * One grotesque (Inter) carries text, labels and headings; Rajdhani is kept for large numbers and display
- * headings only, where its squared figures read like a HUD readout.
- */
-export const Typefaces = {
-  body: 'Inter_400Regular',
-  bodyMedium: 'Inter_500Medium',
-  bodySemiBold: 'Inter_600SemiBold',
-  displaySemiBold: 'Rajdhani_600SemiBold',
-  displayBold: 'Rajdhani_700Bold',
-} as const;
-
-/** Rajdhani runs small for its size; display text is scaled up by this to match the body face. */
-export const DisplayScale = 1.1;
-
 export const Spacing = {
   half: 2,
   one: 4,
@@ -154,13 +137,13 @@ export const Spacing = {
   six: 64,
 } as const;
 
-/** Hard-edged panels: just enough rounding to soften the corners. */
+/** iOS corner radii; pair with `borderCurve: 'continuous'` for Apple's squircle corners. */
 export const Radius = {
-  small: 2,
-  medium: 4,
-  large: 6,
+  small: 8,
+  medium: 12,
+  large: 20,
 } as const;
 
 /** Height of the bottom tab bar (above the safe-area inset). */
-export const BottomTabInset = 64;
+export const BottomTabInset = 72;
 export const MaxContentWidth = 720;

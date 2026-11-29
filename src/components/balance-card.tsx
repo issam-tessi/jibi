@@ -4,9 +4,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { EyeIcon } from '@/components/eye-icon';
 import { FireField } from '@/components/fire';
-import { PanicButton } from '@/components/panic-button';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Fonts, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { formatMoney } from '@/lib/money';
 import { POTS } from '@/lib/pots';
@@ -14,15 +13,17 @@ import { useFinance } from '@/providers/finance-provider';
 import { usePanic } from '@/providers/panic-provider';
 import { MASKED, usePrivacy } from '@/providers/privacy-provider';
 
-/** Always-visible summary: spendable total (card + cash) and each pot. Hidden behind Face ID when locked. */
+/**
+ * Wallet-style balance card: spendable total (card + cash) as the big figure, then each pot in three columns.
+ * Hidden behind Face ID when locked. Panic mode lives here as a small red capsule.
+ */
 export function BalanceCard() {
   const theme = useTheme();
   const { balances, loading } = useFinance();
   const { enabled, locked, unlock, lock } = usePrivacy();
   const panic = usePanic();
   const [failed, setFailed] = useState(false);
-  const fmt = (minor: number) =>
-    locked ? `${MASKED} DT` : loading ? '—' : formatMoney(minor, balances.currency);
+  const fmt = (minor: number) => (locked ? `${MASKED} DT` : loading ? '—' : formatMoney(minor, balances.currency));
   const spendable = balances.card + balances.cash;
 
   async function tryUnlock() {
@@ -36,52 +37,55 @@ export function BalanceCard() {
       disabled={!locked}
       accessibilityRole={locked ? 'button' : undefined}
       accessibilityLabel={locked ? 'Balances hidden. Unlock with Face ID' : undefined}
-      style={[styles.card, { backgroundColor: theme.hero }]}>
+      style={[styles.card, { backgroundColor: theme.card }]}>
       {panic.active && <FireField embers={14} smoke={4} seed={2} />}
-      <View style={styles.totalRow}>
-        <View style={styles.flex}>
-          <ThemedText style={[styles.label, { color: theme.heroTextSecondary }]}>
-            {panic.active && !locked && panic.report && panic.report.burned > 0
-              ? `Balance · 🔥 ${fmt(panic.report.burned)} burned`
-              : 'Balance'}
-          </ThemedText>
-          <ThemedText
-            style={[styles.amount, { color: theme.heroText }, locked && styles.masked]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            accessibilityLabel={locked ? 'Balance hidden' : `Balance ${fmt(spendable)}`}>
-            {fmt(spendable)}
-          </ThemedText>
-        </View>
-        <PanicButton active={panic.active} onPress={() => router.push('/panic')} />
+      <View style={styles.topRow}>
+        <ThemedText type="label" style={styles.flex}>
+          {panic.active && !locked && panic.report && panic.report.burned > 0
+            ? `Available · 🔥 ${fmt(panic.report.burned)} burned`
+            : 'Available'}
+        </ThemedText>
         {enabled && (
           <Pressable
             onPress={locked ? tryUnlock : lock}
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel={locked ? 'Show balances with Face ID' : 'Hide balances'}
-            style={styles.lockButton}>
-            <EyeIcon closed={locked} color={theme.heroText} size={18} />
+            style={[styles.iconButton, { backgroundColor: theme.backgroundElement }]}>
+            <EyeIcon closed={locked} color={theme.accent} size={16} />
           </Pressable>
         )}
+        <Pressable
+          onPress={() => router.push('/panic')}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={panic.active ? 'Panic mode is on. Open the damage report' : 'Panic: recount your money'}
+          style={({ pressed }) => [styles.panic, { backgroundColor: theme.expense + '22' }, pressed && styles.pressed]}>
+          <ThemedText type="label" style={{ color: theme.expense, fontWeight: 600 }}>
+            {panic.active ? '🔥 Panic on' : 'Panic'}
+          </ThemedText>
+        </Pressable>
       </View>
 
-      <View style={styles.pots}>
-        {POTS.map((p) => (
+      <ThemedText
+        style={[styles.amount, locked && styles.masked]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        accessibilityLabel={locked ? 'Balance hidden' : `Available ${fmt(spendable)}`}>
+        {fmt(spendable)}
+      </ThemedText>
+
+      <View style={[styles.pots, { borderTopColor: theme.border }]}>
+        {POTS.map((p, i) => (
           <View
             key={p.value}
             accessible
             accessibilityLabel={`${p.label}: ${locked ? 'hidden' : fmt(balances[p.value])}`}
-            style={[
-              styles.pot,
-              { backgroundColor: p.value === 'savings' ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.10)' },
-            ]}>
-            <ThemedText style={styles.potIcon}>{p.icon}</ThemedText>
-            <ThemedText
-              type="smallBold"
-              style={[styles.potAmount, { color: theme.heroText }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit>
+            style={[styles.pot, i > 0 && { borderLeftColor: theme.border, borderLeftWidth: StyleSheet.hairlineWidth, paddingLeft: Spacing.three }]}>
+            <ThemedText type="caption">
+              {p.icon} {p.label}
+            </ThemedText>
+            <ThemedText type="label" themeColor="text" style={styles.potAmount} numberOfLines={1} adjustsFontSizeToFit>
               {fmt(balances[p.value])}
             </ThemedText>
           </View>
@@ -89,9 +93,9 @@ export function BalanceCard() {
       </View>
 
       {locked && (
-        <ThemedText style={[styles.hint, { color: theme.heroTextSecondary }]}>
+        <ThemedText type="caption" style={styles.hint}>
           {failed
-            ? 'Face ID didn’t work — tap to try again, or sign out and back in with your password to reset the lock'
+            ? 'Face ID didn’t work. Tap to try again, or sign out and back in with your password to reset the lock.'
             : 'Tap to show with Face ID'}
         </ThemedText>
       )}
@@ -101,39 +105,28 @@ export function BalanceCard() {
 
 const styles = StyleSheet.create({
   card: {
-    gap: Spacing.two,
+    borderCurve: 'continuous',
     borderRadius: Radius.large,
-    // Thin lit edge, like Destiny's panels: no shadow, no thick frame.
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
     overflow: 'hidden',
-    paddingVertical: Spacing.two + Spacing.one,
-    paddingHorizontal: Spacing.three,
+    padding: Spacing.three,
+    gap: Spacing.one,
   },
   flex: { flex: 1 },
-  totalRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  label: { fontSize: 11, lineHeight: 16, fontWeight: 500, textTransform: 'uppercase', letterSpacing: 1.8 },
-  amount: { fontSize: 26, lineHeight: 32, fontWeight: 700, fontVariant: ['tabular-nums'] },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  iconButton: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  panic: { paddingHorizontal: 12, height: 30, borderRadius: 15, justifyContent: 'center' },
+  pressed: { opacity: 0.6 },
+  amount: {
+    fontSize: 40,
+    lineHeight: 48,
+    fontWeight: 700,
+    fontFamily: Fonts.rounded,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: 0.2,
+  },
   masked: { letterSpacing: 2 },
-  lockButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.12)',
-  },
-  pots: { flexDirection: 'row', gap: Spacing.two - Spacing.half },
-  pot: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-    paddingVertical: Spacing.one + Spacing.half,
-    paddingHorizontal: Spacing.two,
-    borderRadius: Radius.small,
-  },
-  potIcon: { fontSize: 13, lineHeight: 18 },
-  potAmount: { flex: 1, fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
-  hint: { fontSize: 12, lineHeight: 16, textAlign: 'center' },
+  pots: { flexDirection: 'row', marginTop: Spacing.two, paddingTop: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
+  pot: { flex: 1, gap: 2, paddingRight: Spacing.two },
+  potAmount: { fontWeight: 600, fontVariant: ['tabular-nums'] },
+  hint: { textAlign: 'center', marginTop: Spacing.one },
 });

@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Chip, Input } from '@/components/ui';
-import { Radius, Spacing, Typefaces } from '@/constants/theme';
+import { Fonts, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { toISODate, today } from '@/lib/dates';
 import { EXERCISES, WORKOUT_TYPES } from '@/lib/workouts';
@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
   exerciseHead: { flexDirection: 'row', alignItems: 'center' },
   setRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   setNum: { width: 16, textAlign: 'center' },
-  num: { flex: 1, minWidth: 0, borderRadius: Radius.small, paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, fontSize: 18, fontFamily: Typefaces.displaySemiBold, textAlign: 'center' },
+  num: { flex: 1, minWidth: 0, borderRadius: Radius.small, paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, fontSize: 17, fontWeight: 600, fontFamily: Fonts.rounded, textAlign: 'center' },
   removeSet: { width: 24, alignItems: 'center' },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
 });
