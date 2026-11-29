@@ -28,6 +28,8 @@ export const Colors = {
     unsorted: '#a8a69f',
     // Ghost-eye blue: focus rings, active tab, links.
     accent: '#1d8fd6',
+    // The one "special" color, like an exotic: records, streaks, goals reached. Never decoration.
+    special: '#a8820e',
     // Faint steel tints that page and tab-bar gradients fade into.
     backgroundTint: '#e1e7f0',
     cardTint: '#f0f3f8',
@@ -50,6 +52,7 @@ export const Colors = {
     savings: '#3987e5',
     unsorted: '#5c5b57',
     accent: '#7fd4ff',
+    special: '#e2c15a',
     backgroundTint: '#121c30',
     cardTint: '#18223a',
   },
@@ -73,6 +76,7 @@ export const PanicColors = {
   savings: '#ffb020',
   unsorted: '#6b4a44',
   accent: '#ff7a1a',
+  special: '#ffd060',
   backgroundTint: '#2a0905',
   cardTint: '#2e0c08',
 } as const satisfies Record<keyof typeof Colors.dark, string>;
@@ -126,11 +130,13 @@ export const Fonts = Platform.select({
 /**
  * App typefaces, loaded in the root layout. Each weight is its own family, so pick one here instead of
  * setting `fontWeight` (ThemedText does this for you).
- * Display: Rajdhani, a squared sci-fi face for headings, numbers and labels. Body: Inter for reading text.
+ * One grotesque (Inter) carries text, labels and headings; Rajdhani is kept for large numbers and display
+ * headings only, where its squared figures read like a HUD readout.
  */
 export const Typefaces = {
   body: 'Inter_400Regular',
   bodyMedium: 'Inter_500Medium',
+  bodySemiBold: 'Inter_600SemiBold',
   displaySemiBold: 'Rajdhani_600SemiBold',
   displayBold: 'Rajdhani_700Bold',
 } as const;

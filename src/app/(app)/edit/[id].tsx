@@ -1,13 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 
 import { CategoryPicker } from '@/components/category-picker';
 import { EntryForm } from '@/components/entry-form';
 import { useEntryPresentation } from '@/components/entry-row';
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Button } from '@/components/ui';
+import { Button, HoldButton } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { formatDay } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
@@ -68,17 +68,8 @@ function FullEdit({ entry }: { entry: Entry }) {
   const { saveEntry, deleteEntry } = useFinance();
   const title = entry.kind === 'income' ? 'Edit money added' : entry.kind === 'expense' ? 'Edit payment' : 'Edit move';
 
+  // Confirmed by holding the button, so no extra dialog.
   async function remove() {
-    const confirmed =
-      Platform.OS === 'web'
-        ? window.confirm('Delete this entry? Your balance will be updated.')
-        : await new Promise<boolean>((resolve) =>
-            Alert.alert('Delete this entry?', 'Your balance will be updated.', [
-              { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-              { text: 'Delete', style: 'destructive', onPress: () => resolve(true) },
-            ])
-          );
-    if (!confirmed) return;
     const err = await deleteEntry(entry);
     if (err) Alert.alert('Could not delete', err);
     else router.back();
@@ -103,7 +94,7 @@ function FullEdit({ entry }: { entry: Entry }) {
           if (!err) router.back();
           return err;
         }}
-        footer={<Button title="Delete entry" variant="danger" onPress={remove} />}
+        footer={<HoldButton title="Delete entry" onConfirm={remove} />}
       />
     </Sheet>
   );

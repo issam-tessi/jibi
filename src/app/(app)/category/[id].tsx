@@ -1,12 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { IconPicker } from '@/components/icon-picker';
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Input } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Button, HoldButton, Input } from '@/components/ui';
+import { Radius, Spacing } from '@/constants/theme';
 import { useCategoryColor, useTheme } from '@/hooks/use-theme';
 import { useFinance, type Category } from '@/providers/finance-provider';
 
@@ -45,17 +45,6 @@ function EditCategory({ category }: { category: Category }) {
   }
 
   async function remove() {
-    const message = 'Payments in it will move back to “To sort”.';
-    const confirmed =
-      Platform.OS === 'web'
-        ? window.confirm(`Delete “${category.name}”? ${message}`)
-        : await new Promise<boolean>((resolve) =>
-            Alert.alert(`Delete “${category.name}”?`, message, [
-              { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-              { text: 'Delete', style: 'destructive', onPress: () => resolve(true) },
-            ])
-          );
-    if (!confirmed) return;
     const err = await deleteCategory(category.id);
     if (err) setError(err);
     else router.back();
@@ -81,7 +70,10 @@ function EditCategory({ category }: { category: Category }) {
         </ThemedText>
       )}
       <Button title={busy ? 'Saving…' : 'Save changes'} disabled={busy} onPress={save} />
-      <Button title="Delete category" variant="danger" disabled={busy} onPress={remove} />
+      <HoldButton title="Delete category" disabled={busy} onConfirm={remove} />
+      <ThemedText type="small" themeColor="textMuted" style={styles.note}>
+        Payments in it move back to “To sort”.
+      </ThemedText>
     </Sheet>
   );
 }
@@ -91,11 +83,12 @@ const styles = StyleSheet.create({
   bubble: {
     width: 72,
     height: 72,
-    borderRadius: 36,
+    borderRadius: Radius.medium,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   previewIcon: { fontSize: 34, lineHeight: 42 },
   previewName: { fontSize: 18 },
+  note: { textAlign: 'center' },
 });

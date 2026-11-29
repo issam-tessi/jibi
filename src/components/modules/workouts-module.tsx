@@ -5,7 +5,7 @@ import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { BarChart } from '@/components/bar-chart';
 import { ThemedText } from '@/components/themed-text';
-import { Card, SectionTitle } from '@/components/ui';
+import { Card, SectionTitle, StatGrid, StatTile } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { addDays, formatDay, toISODate, today, weekStart } from '@/lib/dates';
@@ -65,21 +65,12 @@ export function WorkoutsModule() {
         <ThemedText style={[styles.chevron, { color: theme.heroText }]}>›</ThemedText>
       </Pressable>
 
-      <View style={styles.tiles}>
-        {[
-          [String(now.sessions), 'workouts this week'],
-          [String(now.sets), 'sets this week'],
-          [fmtVol(now.volume), 'lifted this week'],
-          [String(workouts.length), 'in the last year'],
-        ].map(([v, l]) => (
-          <View key={l} style={[styles.tile, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <ThemedText style={styles.tileValue}>{v}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {l}
-            </ThemedText>
-          </View>
-        ))}
-      </View>
+      <StatGrid>
+        <StatTile label="Sessions · week" value={String(now.sessions)} />
+        <StatTile label="Sets · week" value={String(now.sets)} />
+        <StatTile label="Lifted · week" value={fmtVol(now.volume)} />
+        <StatTile label="Last 12 months" value={String(workouts.length)} />
+      </StatGrid>
 
       {workouts.length > 0 && (
         <Card style={styles.chartCard}>
@@ -204,9 +195,6 @@ const styles = StyleSheet.create({
   startIcon: { fontSize: 32, lineHeight: 40 },
   startTitle: { fontSize: 18, lineHeight: 24, fontWeight: 700 },
   chevron: { fontSize: 24, lineHeight: 28 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  tile: { flexGrow: 1, flexBasis: '45%', padding: Spacing.three, borderRadius: Radius.large, borderWidth: StyleSheet.hairlineWidth },
-  tileValue: { fontSize: 22, lineHeight: 28, fontWeight: 700, fontVariant: ['tabular-nums'] },
   chartCard: { gap: Spacing.two },
   list: { gap: Spacing.two },
   prRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },

@@ -7,7 +7,7 @@ import { EntryRow } from '@/components/entry-row';
 import { MoneyFlows } from '@/components/money-flows';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Card, Segmented } from '@/components/ui';
+import { Card, Segmented, StatTile } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useCategoryColor, useTheme } from '@/hooks/use-theme';
 import type { Database } from '@/lib/database.types';
@@ -261,9 +261,9 @@ export default function InsightsScreen() {
       )}
 
       <View style={styles.tiles}>
-        <StatTile label="In" value={`+${fmt(stats.income)}`} />
-        <StatTile label="Spent" value={`−${fmt(stats.spent)}`} />
-        <StatTile label="🐷 Saved" value={`${stats.saved < 0 ? '−' : '+'}${fmt(Math.abs(stats.saved))}`} />
+        <StatTile style={styles.tile} label="In" value={`+${fmt(stats.income)}`} />
+        <StatTile style={styles.tile} label="Spent" value={`−${fmt(stats.spent)}`} />
+        <StatTile style={styles.tile} label="Saved" value={`${stats.saved < 0 ? '−' : '+'}${fmt(Math.abs(stats.saved))}`} />
       </View>
 
       {stats.spent > 0 && (
@@ -324,19 +324,6 @@ function MonthArrow({ label, onPress, disabled }: { label: string; onPress: () =
       style={[styles.arrow, { backgroundColor: theme.backgroundElement }, disabled && styles.disabled]}>
       <ThemedText type="smallBold">{label}</ThemedText>
     </Pressable>
-  );
-}
-
-function StatTile({ label, value }: { label: string; value: string }) {
-  return (
-    <Card style={styles.tile}>
-      <ThemedText type="small" themeColor="textSecondary">
-        {label}
-      </ThemedText>
-      <ThemedText type="smallBold" numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </ThemedText>
-    </Card>
   );
 }
 
@@ -405,7 +392,7 @@ const styles = StyleSheet.create({
   list: { paddingVertical: Spacing.three, gap: Spacing.one },
   sectionLabel: { paddingHorizontal: Spacing.one, fontSize: 17 },
   tiles: { flexDirection: 'row', gap: Spacing.two },
-  tile: { flex: 1, gap: Spacing.half, paddingVertical: Spacing.two },
+  tile: { flexBasis: 0, padding: Spacing.two },
   breakdown: { gap: Spacing.two },
   breakdownTitle: { marginTop: Spacing.two },
   split: { gap: Spacing.two },

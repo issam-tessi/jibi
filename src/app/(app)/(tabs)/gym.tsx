@@ -4,7 +4,7 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Chip, Input, SectionTitle } from '@/components/ui';
+import { Button, Card, Chip, Input, SectionTitle, SegmentBar, StatGrid, StatTile } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { addDays, formatDay, monthRange, shiftDay, toISODate, today, weekStart as weekStartOf } from '@/lib/dates';
@@ -304,9 +304,7 @@ function TimeOfDay({ visits }: { visits: GymVisit[] }) {
               <ThemedText type="small" style={styles.slotLabel}>
                 {s.label}
               </ThemedText>
-              <View style={[styles.track, { backgroundColor: theme.backgroundElement }]}>
-                <View style={[styles.fill, { width: `${(n / mins.length) * 100}%`, backgroundColor: theme.accent }]} />
-              </View>
+              <SegmentBar value={n / mins.length} color={theme.accent} style={styles.flex1} />
               <ThemedText type="smallBold" style={styles.num}>
                 {n}
               </ThemedText>
@@ -319,7 +317,6 @@ function TimeOfDay({ visits }: { visits: GymVisit[] }) {
 }
 
 function Totals({ visits, perWeek }: { visits: GymVisit[]; perWeek: Map<string, number> }) {
-  const theme = useTheme();
   const now = new Date();
   const { from, to } = monthRange(now.getFullYear(), now.getMonth());
   const month = visits.filter((v) => dayOf(v) >= from && dayOf(v) < to).length;
@@ -327,23 +324,13 @@ function Totals({ visits, perWeek }: { visits: GymVisit[]; perWeek: Map<string, 
   const avg = last12.reduce((s, [, n]) => s + n, 0) / HEATMAP_WEEKS;
   const best = Math.max(0, ...perWeek.values());
 
-  const tiles = [
-    [String(month), 'this month'],
-    [avg.toFixed(1), 'a week (12w avg)'],
-    [String(best), 'best week'],
-    [String(visits.length), 'in the last year'],
-  ];
   return (
-    <View style={styles.tiles}>
-      {tiles.map(([value, label]) => (
-        <View key={label} style={[styles.tile, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <ThemedText style={styles.tileValue}>{value}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {label}
-          </ThemedText>
-        </View>
-      ))}
-    </View>
+    <StatGrid>
+      <StatTile label="This month" value={String(month)} />
+      <StatTile label="Per week · 12w avg" value={avg.toFixed(1)} />
+      <StatTile label="Best week" value={String(best)} special={best > 0} />
+      <StatTile label="Last 12 months" value={String(visits.length)} />
+    </StatGrid>
   );
 }
 
@@ -422,12 +409,8 @@ const styles = StyleSheet.create({
   axisLabel: { fontSize: 10, lineHeight: 14 },
   slotRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   slotLabel: { width: 110 },
-  track: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
-  fill: { height: 6, borderRadius: 3 },
+  flex1: { flex: 1 },
   num: { minWidth: 24, textAlign: 'right', fontVariant: ['tabular-nums'] },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  tile: { flexGrow: 1, flexBasis: '45%', padding: Spacing.three, borderRadius: Radius.large, borderWidth: StyleSheet.hairlineWidth },
-  tileValue: { fontSize: 22, lineHeight: 28, fontWeight: 700, fontVariant: ['tabular-nums'] },
   list: { gap: Spacing.two },
   visitRow: { flexDirection: 'row', gap: Spacing.three, paddingVertical: Spacing.one },
   time: { width: 48, fontVariant: ['tabular-nums'] },

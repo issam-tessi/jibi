@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
   list: { paddingVertical: Spacing.two, gap: Spacing.one },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.two },
   undone: { opacity: 0.55 },
-  icon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 36, height: 36, borderRadius: Radius.small, alignItems: 'center', justifyContent: 'center' },
   iconText: { fontSize: 16, lineHeight: 20 },
   info: { flex: 1 },
   button: { paddingVertical: Spacing.two, paddingHorizontal: Spacing.three, borderRadius: Radius.small },

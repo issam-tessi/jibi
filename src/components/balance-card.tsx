@@ -103,6 +103,9 @@ const styles = StyleSheet.create({
   card: {
     gap: Spacing.two,
     borderRadius: Radius.large,
+    // Thin lit edge, like Destiny's panels: no shadow, no thick frame.
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
     overflow: 'hidden',
     paddingVertical: Spacing.two + Spacing.one,
     paddingHorizontal: Spacing.three,

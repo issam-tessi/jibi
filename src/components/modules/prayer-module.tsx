@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Card, Chip, SectionTitle } from '@/components/ui';
+import { Card, Chip, SectionTitle, SegmentBar, StatGrid, StatTile } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { PrayerName, PrayerStatus } from '@/lib/database.types';
@@ -226,25 +226,15 @@ function PrayerStats({ byDay }: { byDay: Map<string, Map<PrayerName, PrayerLog>>
     return { ...p, n };
   });
 
-  const tiles: [string, string][] = [
-    [`${prayed(today())}/5`, 'today'],
-    [streak ? `🔥 ${streak}` : '0', 'full days in a row'],
-    [`${pct(7)}%`, 'last 7 days'],
-    [String(mosque), `at the mosque (${GRID_DAYS}d)`],
-  ];
 
   return (
     <>
-      <View style={styles.tiles}>
-        {tiles.map(([v, l]) => (
-          <View key={l} style={[styles.tile, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <ThemedText style={styles.tileValue}>{v}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {l}
-            </ThemedText>
-          </View>
-        ))}
-      </View>
+      <StatGrid>
+        <StatTile label="Today" value={`${prayed(today())}/5`} special={prayed(today()) === 5} />
+        <StatTile label="Full days in a row" value={String(streak)} special={streak > 0} />
+        <StatTile label="Last 7 days" value={`${pct(7)}%`} />
+        <StatTile label={`At the mosque · ${GRID_DAYS}d`} value={String(mosque)} />
+      </StatGrid>
       <Card style={styles.list}>
         <ThemedText type="smallBold">Consistency · last {GRID_DAYS} days</ThemedText>
         {perPrayer.map((p) => (
@@ -252,9 +242,7 @@ function PrayerStats({ byDay }: { byDay: Map<string, Map<PrayerName, PrayerLog>>
             <ThemedText type="small" style={styles.barLabel}>
               {p.name}
             </ThemedText>
-            <View style={[styles.track, { backgroundColor: theme.backgroundElement }]}>
-              <View style={[styles.fill, { width: `${(p.n / GRID_DAYS) * 100}%`, backgroundColor: theme.income }]} />
-            </View>
+            <SegmentBar value={p.n / GRID_DAYS} color={theme.income} style={styles.flex1} />
             <ThemedText type="smallBold" style={styles.num}>
               {p.n}
             </ThemedText>
@@ -317,14 +305,10 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three, justifyContent: 'center', paddingTop: Spacing.one },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
   legendDot: { width: 8, height: 8, borderRadius: 4 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  tile: { flexGrow: 1, flexBasis: '45%', padding: Spacing.three, borderRadius: Radius.large, borderWidth: StyleSheet.hairlineWidth },
-  tileValue: { fontSize: 22, lineHeight: 28, fontWeight: 700, fontVariant: ['tabular-nums'] },
   list: { gap: Spacing.two },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   barLabel: { width: 64 },
-  track: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
-  fill: { height: 6, borderRadius: 3 },
+  flex1: { flex: 1 },
   num: { minWidth: 24, textAlign: 'right', fontVariant: ['tabular-nums'] },
   gridCard: { alignItems: 'center' },
   gridRow: { flexDirection: 'row', gap: 2 },

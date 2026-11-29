@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
 import { useCategoryColor, useTheme } from '@/hooks/use-theme';
 import { formatMoney } from '@/lib/money';
 import { potIcon, potLabel, transferIcon, transferTitle } from '@/lib/pots';
@@ -80,8 +80,8 @@ const styles = StyleSheet.create({
   bubble: {
     width: 40,
     height: 40,
-    borderRadius: 20,
-    borderWidth: 1.5,
+    borderRadius: Radius.small,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },

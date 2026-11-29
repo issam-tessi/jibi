@@ -5,7 +5,7 @@ import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { BarChart } from '@/components/bar-chart';
 import { OpenPack, PackArt } from '@/components/cig-art';
 import { ThemedText } from '@/components/themed-text';
-import { Card, SectionTitle } from '@/components/ui';
+import { Card, SectionTitle, SegmentBar, StatGrid, StatTile } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { BRANDS, CIGS_PER_PACK, brandById, isCigaretteCategory } from '@/lib/cigarettes';
@@ -147,12 +147,12 @@ function Stats({ smokes, packs, fmt }: { smokes: CigSmoke[]; packs: CigPack[]; f
   return (
     <>
       <SectionTitle title="Stats" />
-      <View style={styles.tiles}>
-        <StatTile value={String(perDay.get(todayIso) ?? 0)} label="today" />
-        <StatTile value={avg.toFixed(1)} label="a day (7d avg)" />
-        <StatTile value={sinceMin === null ? '—' : formatSince(sinceMin)} label="since the last" />
-        <StatTile value={fmt(monthSpent)} label="spent this month" />
-      </View>
+      <StatGrid>
+        <StatTile label="Today" value={String(perDay.get(todayIso) ?? 0)} />
+        <StatTile label="Per day · 7d avg" value={avg.toFixed(1)} />
+        <StatTile label="Since the last" value={sinceMin === null ? '—' : formatSince(sinceMin)} />
+        <StatTile label="Spent this month" value={fmt(monthSpent)} />
+      </StatGrid>
 
       <Card style={styles.chartCard}>
         <ThemedText type="small" themeColor="textSecondary">
@@ -187,9 +187,7 @@ function Stats({ smokes, packs, fmt }: { smokes: CigSmoke[]; packs: CigPack[]; f
                 <ThemedText type="small" style={styles.flex}>
                   {b.name}
                 </ThemedText>
-                <View style={[styles.track, { backgroundColor: theme.backgroundElement }]}>
-                  <View style={[styles.fill, { width: `${share * 100}%`, backgroundColor: theme.textSecondary }]} />
-                </View>
+                <SegmentBar value={share} color={theme.textSecondary} style={styles.track} />
                 <ThemedText type="smallBold" style={styles.num}>
                   {n}
                 </ThemedText>
@@ -199,20 +197,6 @@ function Stats({ smokes, packs, fmt }: { smokes: CigSmoke[]; packs: CigPack[]; f
         </Card>
       )}
     </>
-  );
-}
-
-function StatTile({ value, label }: { value: string; label: string }) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.tile, { backgroundColor: theme.card, borderColor: theme.border }]}>
-      <ThemedText style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </ThemedText>
-      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-        {label}
-      </ThemedText>
-    </View>
   );
 }
 
@@ -353,22 +337,12 @@ const styles = StyleSheet.create({
   packInfo: { flex: 1 },
   packCount: { fontSize: 28, lineHeight: 34, fontWeight: 700, fontVariant: ['tabular-nums'] },
   center: { textAlign: 'center' },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  tile: {
-    flexGrow: 1,
-    flexBasis: '45%',
-    padding: Spacing.three,
-    borderRadius: Radius.large,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  tileValue: { fontSize: 22, lineHeight: 28, fontWeight: 700, fontVariant: ['tabular-nums'] },
   chartCard: { gap: Spacing.two },
   list: { gap: Spacing.two },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   dot: { width: 10, height: 10, borderRadius: 5 },
   flex: { flex: 1 },
-  track: { width: 90, height: 6, borderRadius: 3, overflow: 'hidden' },
-  fill: { height: 6, borderRadius: 3 },
+  track: { width: 90 },
   num: { minWidth: 24, textAlign: 'right', fontVariant: ['tabular-nums'] },
   bookBrand: { gap: Spacing.one, paddingVertical: Spacing.one },
   bookHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },

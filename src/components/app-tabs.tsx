@@ -133,7 +133,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.two,
   },
   tab: { width: TAB_W, height: BottomTabInset - Spacing.one, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  dot: { width: 4, height: 4, borderRadius: 2 },
+  // Active-tab marker: the diamond motif, not a dot.
+  dot: { width: 5, height: 5, transform: [{ rotate: '45deg' }] },
   pressed: { opacity: 0.6 },
   home: { width: HOME_W, height: BottomTabInset - Spacing.one, alignItems: 'center', justifyContent: 'flex-start' },
   homeRing: {

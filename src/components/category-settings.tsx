@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { IconPicker, CATEGORY_ICONS } from '@/components/icon-picker';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Input, SectionTitle } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
 import { useCategoryColor, useTheme } from '@/hooks/use-theme';
 import { useFinance, type Category } from '@/providers/finance-provider';
 
@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
   bubble: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: Radius.small,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
