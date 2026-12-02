@@ -186,8 +186,8 @@ function png(size, rgba) {
   ]);
 }
 
-const out = (name, size, opts) => {
-  writeFileSync(new URL(`../assets/images/${name}`, import.meta.url), png(size, render(size, opts)));
+const out = (name, size, opts, dir = '../assets/images/') => {
+  writeFileSync(new URL(`${dir}${name}`, import.meta.url), png(size, render(size, opts)));
   console.log('wrote', name);
 };
 
@@ -200,5 +200,9 @@ const jobs = {
   'android-icon-background.png': () => out('android-icon-background.png', 512, { background: true }),
   'android-icon-monochrome.png': () =>
     out('android-icon-monochrome.png', 432, { foreground: true, mono: true, scale: 0.62 }),
+  // Web app (Add to Home Screen): full-bleed squares, the OS rounds them
+  'apple-touch-icon.png': () => out('apple-touch-icon.png', 180, { background: true, foreground: true }, '../public/'),
+  'icon-192.png': () => out('icon-192.png', 192, { background: true, foreground: true }, '../public/'),
+  'icon-512.png': () => out('icon-512.png', 512, { background: true, foreground: true }, '../public/'),
 };
 for (const [name, job] of Object.entries(jobs)) if (!only || only === name) job();

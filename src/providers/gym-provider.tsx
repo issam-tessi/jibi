@@ -2,7 +2,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Pro
 
 import type { Tables } from '@/lib/database.types';
 import { addDays, today } from '@/lib/dates';
-import { all, attempt, uid, write } from '@/lib/db/client';
+import { db } from '@/lib/db';
 
 export type GymVisit = Tables<'gym_visits'>;
 
@@ -23,44 +23,32 @@ export function GymProvider({ children }: PropsWithChildren) {
   const [state, setState] = useState<GymState>({ visits: [], loading: true, error: null });
 
   const refresh = useCallback(async () => {
-    try {
-      const since = new Date(`${addDays(today(), -GYM_WINDOW_DAYS)}T00:00:00`).toISOString();
-      const visits = await all<GymVisit>(
-        'select * from gym_visits where user_id = ? and visited_at >= ? order by visited_at desc limit 1000',
-        uid(),
-        since
-      );
-      setState({ visits, loading: false, error: null });
-    } catch (e) {
-      setState((s) => ({ ...s, loading: false, error: e instanceof Error ? e.message : String(e) }));
-    }
+    const since = new Date(`${addDays(today(), -GYM_WINDOW_DAYS)}T00:00:00`).toISOString();
+    const { data, error } = await db
+      .from('gym_visits')
+      .select('*')
+      .gte('visited_at', since)
+      .order('visited_at', { ascending: false })
+      .limit(1000);
+    setState({ visits: data ?? [], loading: false, error: error?.message ?? null });
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     refresh();
   }, [refresh]);
 
   const actions = useMemo<GymActions>(() => {
-    const run = async (task: () => Promise<unknown>) => {
-      const error = await attempt(task);
+    const run = async (op: PromiseLike<{ error: { message: string } | null }>) => {
+      const { error } = await op;
       if (!error) await refresh();
-      return error;
+      return error?.message ?? null;
     };
     return {
       refresh,
       checkIn: ({ at, workout, note }) =>
-        run(() =>
-          write((db) =>
-            db.runAsync(
-              'insert into gym_visits (user_id, visited_at, workout, note) values (?, ?, ?, ?)',
-              uid(),
-              at.toISOString(),
-              workout,
-              note.trim() || null
-            )
-          )
-        ),
-      deleteVisit: (id) => run(() => write((db) => db.runAsync('delete from gym_visits where id = ? and user_id = ?', id, uid()))),
+        run(db.from('gym_visits').insert({ visited_at: at.toISOString(), workout, note: note.trim() || null })),
+      deleteVisit: (id) => run(db.from('gym_visits').delete().eq('id', id)),
     };
   }, [refresh]);
 

@@ -1,101 +1,128 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CryptoDigestAlgorithm, digestStringAsync, getRandomBytes } from 'expo-crypto';
-import { createContext, use, useCallback, useEffect, useState, type PropsWithChildren } from 'react';
+import * as Crypto from 'expo-crypto';
+import { createContext, use, useCallback, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
 
-import { first, setCurrentUser, write } from '@/lib/db/client';
-import { SEED_PROFILE } from '@/lib/db/schema';
+import { closeProfileDatabase, openProfileDatabase } from '@/lib/db';
+import { importFromCloud } from '@/lib/db/import';
+import { cloud } from '@/lib/supabase';
 
-// Local profiles: the fixed list of people in the `users` table, each with a password chosen on first use.
-// The password only guards this device's data from other people using the same phone or browser;
-// it's hashed with a per-profile salt and never leaves the device.
+/** Same shape as before (session.user.id / .email) so the rest of the app is unchanged. */
+export type Session = { user: { id: string; email: string; username: string } };
 
-export type Session = { user: { id: string; username: string; displayName: string } };
+/** Stored per person on this device. `id` keeps the old cloud user id so per-user settings survive. */
+type Credential = { id: string; salt: string; hash: string };
+
+const SESSION_KEY = 'jibi.session';
+const credKey = (username: string) => `jibi.auth.${username}`;
+const emailOf = (username: string) => `${username}@jibi.app`;
+
+const hash = (salt: string, password: string) =>
+  Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${salt}:${password}`);
+
+async function readCredential(username: string): Promise<Credential | null> {
+  const raw = await AsyncStorage.getItem(credKey(username)).catch(() => null);
+  return raw ? (JSON.parse(raw) as Credential) : null;
+}
+
+async function saveCredential(username: string, id: string, password: string) {
+  const salt = Crypto.randomUUID();
+  const cred: Credential = { id, salt, hash: await hash(salt, password) };
+  await AsyncStorage.setItem(credKey(username), JSON.stringify(cred));
+  return cred;
+}
+
+type SignInResult = { error: string | null; imported?: Record<string, number> };
 
 type AuthState = {
   session: Session | null;
   isLoading: boolean;
-  /** First use: sets the password and creates the profile's pots and categories. Returns an error message or null. */
-  setPassword: (username: string, password: string) => Promise<string | null>;
-  signIn: (username: string, password: string) => Promise<string | null>;
+  /** Signs in with a local password; the first time on a device it checks the cloud and copies data over. */
+  signIn: (username: string, password: string) => Promise<SignInResult>;
+  /** Creates a local profile for someone who never had a cloud account. */
+  createProfile: (username: string, password: string) => Promise<SignInResult>;
   signOut: () => Promise<void>;
+  hasLocalProfile: (username: string) => Promise<boolean>;
 };
 
-const SESSION_KEY = 'jibi.session';
-
-type UserRow = { id: string; username: string; display_name: string; password_hash: string | null; salt: string | null };
-
 const AuthContext = createContext<AuthState | null>(null);
-
-function toHex(bytes: Uint8Array) {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function hash(password: string, salt: string) {
-  return digestStringAsync(CryptoDigestAlgorithm.SHA256, `${salt}:${password}`);
-}
-
-function toSession(u: UserRow): Session {
-  return { user: { id: u.id, username: u.username, displayName: u.display_name } };
-}
-
-const findUser = (username: string) => first<UserRow>('select * from users where username = ?', username);
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setLoading] = useState(true);
 
-  const start = useCallback(async (u: UserRow | null) => {
-    const next = u ? toSession(u) : null;
-    setCurrentUser(next?.user.id ?? null);
-    if (next) await AsyncStorage.setItem(SESSION_KEY, next.user.id).catch(() => {});
-    else await AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
-    setSession(next);
+  const start = useCallback(async (username: string, id: string, withPassword = false) => {
+    await openProfileDatabase(username);
+    // Signing in with the password proves ownership, so it resets this device's Face ID lock
+    // (escape hatch if the passkey was deleted or Face ID stops working).
+    if (withPassword) await AsyncStorage.removeItem(`jibi.lock.enabled.${id}`).catch(() => {});
+    await AsyncStorage.setItem(SESSION_KEY, username);
+    setSession({ user: { id, email: emailOf(username), username } });
   }, []);
 
+  // Resume the last session on launch.
   useEffect(() => {
     (async () => {
-      const id = await AsyncStorage.getItem(SESSION_KEY).catch(() => null);
-      const u = id ? await first<UserRow>('select * from users where id = ? and password_hash is not null', id) : null;
-      setCurrentUser(u?.id ?? null);
-      setSession(u ? toSession(u) : null);
+      const username = await AsyncStorage.getItem(SESSION_KEY).catch(() => null);
+      const cred = username ? await readCredential(username) : null;
+      if (username && cred) await start(username, cred.id).catch(() => AsyncStorage.removeItem(SESSION_KEY));
       setLoading(false);
-    })().catch(() => setLoading(false));
-  }, []);
-
-  const setPassword = useCallback(
-    async (username: string, password: string) => {
-      const u = await findUser(username);
-      if (!u) return 'Unknown profile.';
-      if (u.password_hash) return 'This profile already has a password.';
-      const salt = toHex(getRandomBytes(16));
-      const digest = await hash(password, salt);
-      await write(async (db) => {
-        await db.runAsync('update users set password_hash = ?, salt = ? where id = ?', digest, salt, u.id);
-        for (const sql of SEED_PROFILE) await db.runAsync(sql, { $user: u.id });
-      });
-      await start(u);
-      return null;
-    },
-    [start]
-  );
+    })();
+  }, [start]);
 
   const signIn = useCallback(
-    async (username: string, password: string) => {
-      const u = await findUser(username);
-      if (!u?.password_hash || !u.salt) return 'Unknown profile.';
-      if ((await hash(password, u.salt)) !== u.password_hash) return 'Wrong password.';
-      // Signing in with the password proves ownership, so it resets this device's Face ID lock
-      // (escape hatch if the passkey was deleted or Face ID stops working).
-      await AsyncStorage.removeItem(`jibi.lock.enabled.${u.id}`).catch(() => {});
-      await start(u);
-      return null;
+    async (username: string, password: string): Promise<SignInResult> => {
+      const cred = await readCredential(username);
+      if (cred) {
+        if ((await hash(cred.salt, password)) !== cred.hash) return { error: 'Wrong password.' };
+        await start(username, cred.id, true);
+        return { error: null };
+      }
+
+      // First sign-in on this device: the cloud vouches for the password, then we bring the data over.
+      if (!cloud) return { error: 'This device has no data yet and cloud import isn’t configured.' };
+      const { data, error } = await cloud.auth.signInWithPassword({ email: emailOf(username), password });
+      if (error) {
+        if (error.message === 'Invalid login credentials') return { error: 'Wrong password.' };
+        return { error: `Couldn’t reach the cloud to bring your data over (${error.message}). Check your connection.` };
+      }
+      try {
+        await openProfileDatabase(username);
+        const imported = await importFromCloud();
+        await saveCredential(username, data.user.id, password);
+        await start(username, data.user.id, true);
+        return { error: null, imported };
+      } catch (e) {
+        closeProfileDatabase();
+        return { error: e instanceof Error ? e.message : String(e) };
+      } finally {
+        await cloud.auth.signOut().catch(() => {});
+      }
     },
     [start]
   );
 
-  const signOut = useCallback(() => start(null), [start]);
+  const createProfile = useCallback(
+    async (username: string, password: string): Promise<SignInResult> => {
+      if (await readCredential(username)) return { error: 'This profile already exists on this device.' };
+      await saveCredential(username, username, password);
+      await start(username, username, true);
+      return { error: null };
+    },
+    [start]
+  );
 
-  return <AuthContext value={{ session, isLoading, setPassword, signIn, signOut }}>{children}</AuthContext>;
+  const signOut = useCallback(async () => {
+    await AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
+    closeProfileDatabase();
+    setSession(null);
+  }, []);
+
+  const value = useMemo<AuthState>(
+    () => ({ session, isLoading, signIn, createProfile, signOut, hasLocalProfile: async (u) => !!(await readCredential(u)) }),
+    [session, isLoading, signIn, createProfile, signOut]
+  );
+
+  return <AuthContext value={value}>{children}</AuthContext>;
 }
 
 export function useAuth() {

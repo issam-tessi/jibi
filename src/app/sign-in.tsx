@@ -104,7 +104,7 @@ function UserTile({ user, color, last, onPress }: { user: AppUser; color: string
 
 function PasswordStep({ user, color, onBack }: { user: AppUser; color: string; onBack: () => void }) {
   const theme = useTheme();
-  const { setPassword: createPassword, signIn } = useAuth();
+  const { signIn, createProfile } = useAuth();
   const [visible, setVisible] = useState(false);
   const isSetup = !user.has_password;
   const [password, setPassword] = useState('');
@@ -121,7 +121,8 @@ function PasswordStep({ user, color, onBack }: { user: AppUser; color: string; o
     }
 
     setBusy(true);
-    const error = isSetup ? await createPassword(user.username, password) : await signIn(user.username, password);
+    if (user.cloud && !user.local) setMessage('Bringing your data over from the cloud… (one time)');
+    const { error } = isSetup ? await createProfile(user.username, password) : await signIn(user.username, password);
     setBusy(false);
     if (error) return setMessage(error);
     await AsyncStorage.setItem(LAST_USER_KEY, user.username).catch(() => {});
@@ -138,7 +139,11 @@ function PasswordStep({ user, color, onBack }: { user: AppUser; color: string; o
         <Avatar user={user} color={color} size={104} />
         <ThemedText type="subtitle">{user.display_name}</ThemedText>
         <ThemedText themeColor="textSecondary" style={styles.center}>
-          {isSetup ? 'First time here — choose a password.' : 'Welcome back. Enter your password.'}
+          {isSetup
+            ? 'First time here — choose a password.'
+            : user.local
+              ? 'Welcome back. Enter your password.'
+              : 'First time on this device — use your usual password and your data comes along.'}
         </ThemedText>
       </View>
 

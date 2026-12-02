@@ -1,189 +1,178 @@
-// Local SQLite schema. Each migration runs once, in order, tracked by PRAGMA user_version.
-// Every row belongs to a local profile (user_id); queries filter on the signed-in profile,
-// which is what row-level security did when this lived in Supabase.
-// Money is stored as signed integer minor units (millimes for TND): never floats.
+// On-device SQLite schema (one database file per person). Mirrors the old Supabase tables minus user_id.
+// Bump SCHEMA_VERSION and append to MIGRATIONS to change it; never edit a shipped migration.
 
-/** ISO-8601 UTC timestamp with milliseconds, same shape as `Date.toISOString()` so strings compare correctly. */
 const NOW = "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))";
-const ID = '(lower(hex(randomblob(16))))';
+const ID = "(lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(2)) || '-' || hex(randomblob(6))))";
 
-export const MIGRATIONS: string[] = [
-  `
-  create table users (
-    id             text primary key default ${ID},
-    username       text not null unique check (username glob '[a-z0-9_]*'),
-    display_name   text not null,
-    icon           text not null,
-    sort_order     integer not null default 0,
-    -- Null until the person picks a password on first use.
-    password_hash  text,
-    salt           text
+const TX_SNAPSHOT = (r: 'NEW' | 'OLD') =>
+  `json_object('id', ${r}.id, 'account_id', ${r}.account_id, 'category_id', ${r}.category_id, 'kind', ${r}.kind,
+    'transfer_id', ${r}.transfer_id, 'amount_cents', ${r}.amount_cents, 'occurred_on', ${r}.occurred_on,
+    'note', ${r}.note, 'created_at', ${r}.created_at)`;
+const CAT_SNAPSHOT = (r: 'NEW' | 'OLD') =>
+  `json_object('id', ${r}.id, 'name', ${r}.name, 'icon', ${r}.icon, 'color_slot', ${r}.color_slot, 'created_at', ${r}.created_at)`;
+
+/** Action-history triggers: every change to transactions/categories is logged under the current group. */
+function historyTriggers(table: 'transactions' | 'categories', snapshot: (r: 'NEW' | 'OLD') => string) {
+  const group = "(SELECT v FROM meta WHERE k = 'group')";
+  const live = "(SELECT v FROM meta WHERE k = 'replaying') = 0";
+  // A fresh action makes older undone actions un-redoable (normal undo-stack behaviour).
+  const prune = `DELETE FROM history WHERE undone = 1 AND group_id <> ${group};`;
+  const log = (op: string, oldRow: string, newRow: string, id: string) =>
+    `INSERT INTO history (group_id, op, table_name, row_id, old_row, new_row) VALUES (${group}, '${op}', '${table}', ${id}, ${oldRow}, ${newRow});`;
+  return `
+    CREATE TRIGGER ${table}_log_insert AFTER INSERT ON ${table} WHEN ${live} BEGIN
+      ${prune} ${log('insert', 'NULL', snapshot('NEW'), 'NEW.id')}
+    END;
+    CREATE TRIGGER ${table}_log_update AFTER UPDATE ON ${table} WHEN ${live} BEGIN
+      ${prune} ${log('update', snapshot('OLD'), snapshot('NEW'), 'NEW.id')}
+    END;
+    CREATE TRIGGER ${table}_log_delete AFTER DELETE ON ${table} WHEN ${live} BEGIN
+      ${prune} ${log('delete', snapshot('OLD'), 'NULL', 'OLD.id')}
+    END;`;
+}
+
+const V1 = `
+  CREATE TABLE meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL);
+  INSERT INTO meta (k, v) VALUES ('group', 0), ('replaying', 0);
+
+  CREATE TABLE accounts (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+    currency TEXT NOT NULL DEFAULT 'TND',
+    kind TEXT NOT NULL UNIQUE CHECK (kind IN ('card', 'cash', 'savings')),
+    created_at TEXT NOT NULL DEFAULT ${NOW}
   );
 
-  insert into users (username, display_name, icon, sort_order) values
-    ('issam',  'Issam',  '🦁', 1),
-    ('azizi',  'Azizi',  '🦊', 2),
-    ('firas',  'Firas',  '🐺', 3),
-    ('adem',   'Adem',   '🐻', 4),
-    ('maryem', 'Maryem', '🦋', 5);
-
-  create table accounts (
-    id          text primary key default ${ID},
-    user_id     text not null references users (id) on delete cascade,
-    name        text not null,
-    currency    text not null default 'TND',
-    kind        text not null check (kind in ('card', 'cash', 'savings')),
-    created_at  text not null default ${NOW},
-    unique (user_id, kind)
+  CREATE TABLE categories (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+    icon TEXT NOT NULL DEFAULT '🏷️',
+    color_slot INTEGER CHECK (color_slot BETWEEN 1 AND 8),
+    created_at TEXT NOT NULL DEFAULT ${NOW}
   );
+  CREATE UNIQUE INDEX categories_name_idx ON categories (lower(name));
 
-  create table categories (
-    id          text primary key default ${ID},
-    user_id     text not null references users (id) on delete cascade,
-    name        text not null check (length(name) between 1 and 60),
-    icon        text not null default '🏷️',
-    -- 1..8 = fixed categorical palette slot (resolved to a color in the app); null = folds into "Other".
-    color_slot  integer check (color_slot between 1 and 8),
-    created_at  text not null default ${NOW}
-  );
-  create unique index categories_user_name_idx on categories (user_id, lower(name));
-
-  -- income: > 0, no category. expense: < 0, category optional ("To sort").
-  -- transfer: two rows sharing transfer_id (-x from one pot, +x to another).
-  create table transactions (
-    id            text primary key default ${ID},
-    user_id       text not null references users (id) on delete cascade,
-    account_id    text not null references accounts (id) on delete cascade,
-    category_id   text references categories (id) on delete set null,
-    kind          text not null,
-    amount_cents  integer not null check (amount_cents <> 0),
-    transfer_id   text,
-    occurred_on   text not null default (date('now', 'localtime')),
-    note          text check (length(note) <= 280),
-    created_at    text not null default ${NOW},
-    check (
-      (kind = 'income'   and amount_cents > 0 and category_id is null and transfer_id is null)
-      or (kind = 'expense'  and amount_cents < 0 and transfer_id is null)
-      or (kind = 'transfer' and category_id is null and transfer_id is not null)
+  -- Signed integer minor units (millimes for TND): positive = money in, negative = money out.
+  CREATE TABLE transactions (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    category_id TEXT REFERENCES categories (id) ON DELETE SET NULL,
+    kind TEXT NOT NULL,
+    transfer_id TEXT,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents <> 0),
+    occurred_on TEXT NOT NULL DEFAULT (date('now', 'localtime')),
+    note TEXT CHECK (length(note) <= 280),
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    CHECK (
+      (kind = 'income' AND amount_cents > 0 AND category_id IS NULL AND transfer_id IS NULL)
+      OR (kind = 'expense' AND amount_cents < 0 AND transfer_id IS NULL)
+      OR (kind = 'transfer' AND category_id IS NULL AND transfer_id IS NOT NULL)
     )
   );
-  create index transactions_user_date_idx on transactions (user_id, occurred_on desc);
-  create index transactions_account_idx on transactions (account_id);
-  create index transactions_transfer_idx on transactions (transfer_id);
+  CREATE INDEX transactions_date_idx ON transactions (occurred_on DESC);
+  CREATE INDEX transactions_transfer_idx ON transactions (transfer_id);
+  CREATE INDEX transactions_category_idx ON transactions (category_id);
 
-  create view account_balances as
-  select a.id, a.user_id, a.kind, a.name, a.currency, coalesce(sum(t.amount_cents), 0) as balance_cents
-  from accounts a
-  left join transactions t on t.account_id = a.id
-  group by a.id;
-
-  -- One row per logical entry. Transfers appear once (their outgoing leg) with from/to pots.
-  create view entries as
-  select
-    t.id, t.user_id, t.kind, t.amount_cents, t.category_id, t.transfer_id, t.note, t.occurred_on, t.created_at,
-    a.kind as account_kind,
-    ta.kind as to_account_kind
-  from transactions t
-  join accounts a on a.id = t.account_id
-  left join transactions t2 on t2.transfer_id = t.transfer_id and t2.id <> t.id
-  left join accounts ta on ta.id = t2.account_id
-  where t.kind <> 'transfer' or t.amount_cents < 0;
-
-  -- Undo/redo log for transactions and categories. Rows written by one action share group_id.
-  create table history (
-    id          integer primary key autoincrement,
-    user_id     text not null references users (id) on delete cascade,
-    group_id    integer not null,
-    at          text not null default ${NOW},
-    op          text not null check (op in ('insert', 'update', 'delete')),
-    table_name  text not null check (table_name in ('transactions', 'categories')),
-    row_id      text not null,
-    old_row     text,
-    new_row     text,
-    undone      integer not null default 0
+  CREATE TABLE history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id INTEGER NOT NULL,
+    at TEXT NOT NULL DEFAULT ${NOW},
+    op TEXT NOT NULL CHECK (op IN ('insert', 'update', 'delete')),
+    table_name TEXT NOT NULL CHECK (table_name IN ('transactions', 'categories')),
+    row_id TEXT NOT NULL,
+    old_row TEXT,
+    new_row TEXT,
+    undone INTEGER NOT NULL DEFAULT 0
   );
-  create index history_user_group_idx on history (user_id, group_id desc);
+  CREATE INDEX history_group_idx ON history (group_id DESC);
+  ${historyTriggers('transactions', TX_SNAPSHOT)}
+  ${historyTriggers('categories', CAT_SNAPSHOT)}
 
-  create table cig_packs (
-    id              text primary key default ${ID},
-    user_id         text not null references users (id) on delete cascade,
-    -- Deleting the payment removes the packs it bought.
-    transaction_id  text references transactions (id) on delete cascade,
-    brand           text not null check (length(brand) between 1 and 40),
-    packs           integer not null default 1 check (packs between 1 and 50),
-    cigarettes      integer not null default 20 check (cigarettes between 1 and 1000),
-    price_cents     integer check (price_cents > 0),
-    place           text check (length(place) <= 80),
-    bought_on       text not null default (date('now', 'localtime')),
-    created_at      text not null default ${NOW}
+  CREATE VIEW account_balances AS
+    SELECT a.id, a.kind, a.name, a.currency, coalesce(sum(t.amount_cents), 0) AS balance_cents
+    FROM accounts a LEFT JOIN transactions t ON t.account_id = a.id
+    GROUP BY a.id;
+
+  -- One row per logical entry; transfers appear once (their outgoing leg) with from/to pots.
+  CREATE VIEW entries AS
+    SELECT t.id, t.kind, t.amount_cents, t.category_id, t.transfer_id, t.note, t.occurred_on, t.created_at,
+      a.kind AS account_kind, ta.kind AS to_account_kind
+    FROM transactions t
+    JOIN accounts a ON a.id = t.account_id
+    LEFT JOIN transactions t2 ON t2.transfer_id = t.transfer_id AND t2.id <> t.id
+    LEFT JOIN accounts ta ON ta.id = t2.account_id
+    WHERE t.kind <> 'transfer' OR t.amount_cents < 0;
+
+  CREATE TABLE cig_packs (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    transaction_id TEXT REFERENCES transactions (id) ON DELETE CASCADE,
+    brand TEXT NOT NULL CHECK (length(brand) BETWEEN 1 AND 40),
+    packs INTEGER NOT NULL DEFAULT 1 CHECK (packs BETWEEN 1 AND 50),
+    cigarettes INTEGER NOT NULL DEFAULT 20 CHECK (cigarettes BETWEEN 1 AND 1000),
+    price_cents INTEGER CHECK (price_cents > 0),
+    place TEXT CHECK (length(place) <= 80),
+    bought_on TEXT NOT NULL DEFAULT (date('now', 'localtime')),
+    created_at TEXT NOT NULL DEFAULT ${NOW}
   );
-  create index cig_packs_user_idx on cig_packs (user_id, bought_on desc);
-
-  create table cig_smokes (
-    id         text primary key default ${ID},
-    user_id    text not null references users (id) on delete cascade,
-    brand      text not null check (length(brand) between 1 and 40),
-    note       text check (length(note) <= 280),
-    smoked_at  text not null default ${NOW}
+  CREATE TABLE cig_smokes (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    brand TEXT NOT NULL CHECK (length(brand) BETWEEN 1 AND 40),
+    note TEXT CHECK (length(note) <= 280),
+    smoked_at TEXT NOT NULL DEFAULT ${NOW}
   );
-  create index cig_smokes_user_idx on cig_smokes (user_id, smoked_at desc);
+  CREATE INDEX cig_smokes_at_idx ON cig_smokes (smoked_at DESC);
+  CREATE VIEW cig_stock AS
+    SELECT brand, sum(bought) AS bought, sum(smoked) AS smoked, sum(bought) - sum(smoked) AS left_count
+    FROM (SELECT brand, cigarettes AS bought, 0 AS smoked FROM cig_packs UNION ALL SELECT brand, 0, 1 FROM cig_smokes)
+    GROUP BY brand;
 
-  create view cig_stock as
-  select user_id, brand, sum(bought) as bought, sum(smoked) as smoked, sum(bought) - sum(smoked) as left_count
-  from (
-    select user_id, brand, cigarettes as bought, 0 as smoked from cig_packs
-    union all
-    select user_id, brand, 0, 1 from cig_smokes
-  )
-  group by user_id, brand;
-
-  create table gym_visits (
-    id          text primary key default ${ID},
-    user_id     text not null references users (id) on delete cascade,
-    visited_at  text not null default ${NOW},
-    workout     text check (length(workout) <= 40),
-    note        text check (length(note) <= 280),
-    created_at  text not null default ${NOW}
+  CREATE TABLE gym_visits (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    visited_at TEXT NOT NULL DEFAULT ${NOW},
+    workout TEXT CHECK (length(workout) <= 40),
+    note TEXT CHECK (length(note) <= 280),
+    created_at TEXT NOT NULL DEFAULT ${NOW}
   );
-  create index gym_visits_user_idx on gym_visits (user_id, visited_at desc);
+  CREATE INDEX gym_visits_at_idx ON gym_visits (visited_at DESC);
 
-  create table prayer_logs (
-    id         text primary key default ${ID},
-    user_id    text not null references users (id) on delete cascade,
-    day        text not null,
-    prayer     text not null check (prayer in ('fajr', 'dhuhr', 'asr', 'maghrib', 'isha')),
-    status     text not null check (status in ('jamaah', 'ontime', 'late', 'missed')),
-    logged_at  text not null default ${NOW},
-    unique (user_id, day, prayer)
+  CREATE TABLE prayer_logs (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    day TEXT NOT NULL,
+    prayer TEXT NOT NULL CHECK (prayer IN ('fajr', 'dhuhr', 'asr', 'maghrib', 'isha')),
+    status TEXT NOT NULL CHECK (status IN ('jamaah', 'ontime', 'late', 'missed')),
+    logged_at TEXT NOT NULL DEFAULT ${NOW},
+    UNIQUE (day, prayer)
   );
 
-  create table workouts (
-    id            text primary key default ${ID},
-    user_id       text not null references users (id) on delete cascade,
-    performed_at  text not null default ${NOW},
-    name          text check (length(name) <= 40),
-    note          text check (length(note) <= 280),
-    created_at    text not null default ${NOW}
+  CREATE TABLE workouts (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    performed_at TEXT NOT NULL DEFAULT ${NOW},
+    name TEXT CHECK (length(name) <= 40),
+    note TEXT CHECK (length(note) <= 280),
+    created_at TEXT NOT NULL DEFAULT ${NOW}
   );
-  create index workouts_user_idx on workouts (user_id, performed_at desc);
-
-  create table workout_sets (
-    id          text primary key default ${ID},
-    user_id     text not null references users (id) on delete cascade,
-    workout_id  text not null references workouts (id) on delete cascade,
-    exercise    text not null check (length(exercise) between 1 and 60),
-    position    integer not null default 0,
-    weight_kg   real check (weight_kg >= 0),
-    reps        integer not null check (reps between 1 and 1000)
+  CREATE TABLE workout_sets (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    workout_id TEXT NOT NULL REFERENCES workouts (id) ON DELETE CASCADE,
+    exercise TEXT NOT NULL CHECK (length(exercise) BETWEEN 1 AND 60),
+    position INTEGER NOT NULL DEFAULT 0,
+    weight_kg REAL CHECK (weight_kg >= 0),
+    reps INTEGER NOT NULL CHECK (reps BETWEEN 1 AND 1000)
   );
-  create index workout_sets_workout_idx on workout_sets (workout_id, position);
-  `,
-];
+  CREATE INDEX workout_sets_workout_idx ON workout_sets (workout_id, position);
+`;
 
-/** Pots and starter categories every profile gets the first time it signs in (one statement each, `$user` bound). */
-export const SEED_PROFILE = [
-  `insert into accounts (user_id, name, kind) values ($user, 'Card', 'card'), ($user, 'Cash', 'cash'), ($user, 'Savings', 'savings')`,
-  `insert into categories (user_id, name, icon, color_slot) values
-    ($user, 'Housing', '🏠', 1), ($user, 'Groceries', '🛒', 2), ($user, 'Transport', '🚌', 3), ($user, 'Eating out', '🍔', 4),
-    ($user, 'Health', '💊', 5), ($user, 'Leisure', '🎮', 6), ($user, 'Other', '📦', 7)`,
-];
+export const MIGRATIONS = [V1];
+export const SCHEMA_VERSION = MIGRATIONS.length;
+
+/** Starting point for a brand-new profile (same as the old Supabase sign-up trigger). */
+export const SEED = `
+  INSERT INTO accounts (name, kind) VALUES ('Card', 'card'), ('Cash', 'cash'), ('Savings', 'savings');
+  INSERT INTO categories (name, icon, color_slot) VALUES
+    ('Housing', '🏠', 1), ('Groceries', '🛒', 2), ('Transport', '🚌', 3), ('Eating out', '🍔', 4),
+    ('Health', '💊', 5), ('Leisure', '🎮', 6), ('Other', '📦', 7);
+`;
+
+/** Columns stored as JSON text / 0-1 integers, converted when read. */
+export const JSON_COLUMNS: Record<string, string[]> = { history: ['old_row', 'new_row'] };
+export const BOOLEAN_COLUMNS: Record<string, string[]> = { history: ['undone'] };

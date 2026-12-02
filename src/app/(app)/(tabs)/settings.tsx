@@ -6,6 +6,7 @@ import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, SectionTitle, Segmented } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { usernameFromEmail } from '@/hooks/use-app-users';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/providers/auth-provider';
 import { usePreferences } from '@/providers/preferences-provider';
@@ -65,7 +66,7 @@ export default function SettingsScreen() {
       <SectionTitle title="Account" />
       <Card style={styles.section}>
         <ThemedText type="small" themeColor="textSecondary">
-          Signed in as <ThemedText type="smallBold">{session?.user.displayName}</ThemedText>
+          Signed in as <ThemedText type="smallBold">{usernameFromEmail(session?.user.email)}</ThemedText>
         </ThemedText>
         <Button title="Sign out" variant="secondary" onPress={signOut} />
       </Card>

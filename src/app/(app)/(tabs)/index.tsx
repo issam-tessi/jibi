@@ -13,7 +13,7 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Database } from '@/lib/database.types';
 import { addDays, formatDay, formatMonth, formatWeek, monthRange, today, weekStart } from '@/lib/dates';
 import { formatMoney, minorDigits } from '@/lib/money';
-import { entriesBetween } from '@/lib/db/queries';
+import { db } from '@/lib/db';
 import { useFinance, type Entry } from '@/providers/finance-provider';
 import { usePreferences, type HomeView } from '@/providers/preferences-provider';
 
@@ -42,7 +42,14 @@ export default function HomeScreen() {
   useEffect(() => {
     if (view === 'recent') return;
     let cancelled = false;
-    entriesBetween(range.from, range.to).then((rows) => !cancelled && setRangeRows(rows));
+    db
+      .from('entries')
+      .select('*')
+      .gte('occurred_on', range.from)
+      .lt('occurred_on', range.to)
+      .order('occurred_on', { ascending: false })
+      .order('created_at', { ascending: false })
+      .then(({ data }) => !cancelled && setRangeRows(data ?? []));
     return () => {
       cancelled = true;
     };

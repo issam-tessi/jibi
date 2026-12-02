@@ -1,20 +1,16 @@
-import { randomUUID } from 'expo-crypto';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
 
 import { CIGS_PER_PACK } from '@/lib/cigarettes';
 import type { AccountKind, Database, Tables } from '@/lib/database.types';
-import { all, attempt, uid } from '@/lib/db/client';
-import { replay, tracked } from '@/lib/db/tracked';
 import { toActions, type HistoryAction } from '@/lib/history';
 import { DEFAULT_CURRENCY } from '@/lib/money';
+import { db } from '@/lib/db';
 
 export type Category = Tables<'categories'>;
 export type Pot = AccountKind;
 export type EntryType = Tables<'transactions'>['kind'];
 
 type EntryRow = Database['public']['Views']['entries']['Row'];
-type BalanceRow = Database['public']['Views']['account_balances']['Row'];
-type HistoryRow = Tables<'history'>;
 
 /**
  * One logical entry. For transfers, `amount_cents` is the outgoing (negative) leg,
@@ -86,166 +82,138 @@ function attachCategories(rows: EntryRow[], categories: Category[]): Entry[] {
   return rows.map((r) => ({ ...r, category: (r.category_id && byId.get(r.category_id)) || null }));
 }
 
-const NEWEST = 'order by occurred_on desc, created_at desc';
-
-function checkAmount(minor: number) {
-  if (!Number.isSafeInteger(minor) || minor <= 0) throw new Error('Amount must be positive');
-}
-
 /** Single source of truth for the signed-in user's money; every mutation refreshes balances everywhere. */
 export function FinanceProvider({ children }: PropsWithChildren) {
   const [state, setState] = useState<FinanceState>(INITIAL);
   const [potIds, setPotIds] = useState<Partial<Record<Pot, string>>>({});
 
   const refresh = useCallback(async () => {
-    try {
-      const user = uid();
-      const [rows, cats, activity, unsorted, history] = await Promise.all([
-        all<BalanceRow>('select * from account_balances where user_id = ?', user),
-        all<Category>('select * from categories where user_id = ? order by created_at', user),
-        all<EntryRow>(`select * from entries where user_id = ? ${NEWEST} limit 200`, user),
-        all<EntryRow>(`select * from entries where user_id = ? and kind = 'expense' and category_id is null ${NEWEST}`, user),
-        all<Omit<HistoryRow, 'undone' | 'old_row' | 'new_row'> & { undone: number; old_row: string | null; new_row: string | null }>(
-          'select * from history where user_id = ? order by id desc limit 400',
-          user
-        ),
-      ]);
-      const pick = (kind: Pot) => rows.find((b) => b.kind === kind);
+    const [balances, categories, activity, unsorted, history] = await Promise.all([
+      db.from('account_balances').select('*'),
+      db.from('categories').select('*').order('created_at'),
+      db
+        .from('entries')
+        .select('*')
+        .order('occurred_on', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(200),
+      db
+        .from('entries')
+        .select('*')
+        .eq('kind', 'expense')
+        .is('category_id', null)
+        .order('occurred_on', { ascending: false })
+        .order('created_at', { ascending: false }),
+      db.from('history').select('*').order('id', { ascending: false }).limit(400),
+    ]);
 
-      setPotIds({ card: pick('card')?.id, cash: pick('cash')?.id, savings: pick('savings')?.id });
-      setState({
-        balances: {
-          card: pick('card')?.balance_cents ?? 0,
-          cash: pick('cash')?.balance_cents ?? 0,
-          savings: pick('savings')?.balance_cents ?? 0,
-          currency: pick('card')?.currency ?? DEFAULT_CURRENCY,
-        },
-        categories: cats,
-        activity: attachCategories(activity, cats),
-        unsorted: attachCategories(unsorted, cats),
-        history: toActions(
-          history.map((h) => ({
-            ...h,
-            undone: !!h.undone,
-            old_row: h.old_row ? JSON.parse(h.old_row) : null,
-            new_row: h.new_row ? JSON.parse(h.new_row) : null,
-          })),
-          {
-            potOf: (id) => rows.find((b) => b.id === id)?.kind,
-            categoryName: (id) => cats.find((c) => c.id === id)?.name ?? null,
-            currency: pick('card')?.currency ?? DEFAULT_CURRENCY,
-          }
-        ),
-        loading: false,
-        error: null,
-      });
-    } catch (e) {
-      setState((s) => ({ ...s, loading: false, error: e instanceof Error ? e.message : String(e) }));
-    }
+    const rows = balances.data ?? [];
+    const pick = (kind: Pot) => rows.find((b) => b.kind === kind);
+    const cats = categories.data ?? [];
+
+    setPotIds({ card: pick('card')?.id, cash: pick('cash')?.id, savings: pick('savings')?.id });
+    setState({
+      balances: {
+        card: pick('card')?.balance_cents ?? 0,
+        cash: pick('cash')?.balance_cents ?? 0,
+        savings: pick('savings')?.balance_cents ?? 0,
+        currency: pick('card')?.currency ?? DEFAULT_CURRENCY,
+      },
+      categories: cats,
+      activity: attachCategories(activity.data ?? [], cats),
+      unsorted: attachCategories(unsorted.data ?? [], cats),
+      history: toActions(history.data ?? [], {
+        potOf: (id) => rows.find((b) => b.id === id)?.kind,
+        categoryName: (id) => cats.find((c) => c.id === id)?.name ?? null,
+        currency: pick('card')?.currency ?? DEFAULT_CURRENCY,
+      }),
+      loading: false,
+      error: (balances.error ?? categories.error ?? activity.error ?? unsorted.error)?.message ?? null,
+    });
   }, []);
 
   useEffect(() => {
-    // Initial load; state updates happen after the query resolves.
+    // Initial load; state updates happen after the network round trip.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     refresh();
   }, [refresh]);
 
   const actions = useMemo<FinanceActions>(() => {
-    const run = async (task: () => Promise<unknown>) => {
-      const error = await attempt(task);
+    const run = async (op: PromiseLike<{ error: { message: string } | null }>) => {
+      const { error } = await op;
       if (!error) await refresh();
-      return error;
-    };
-    const potId = (pot: Pot) => {
-      const id = potIds[pot];
-      if (!id) throw new Error('Account not found.');
-      return id;
+      return error?.message ?? null;
     };
 
     return {
       refresh,
       withCategories: (rows) => attachCategories(rows, state.categories),
-      saveEntry: (draft, existing) =>
-        run(async () => {
-          checkAmount(draft.minor);
-          const note = draft.note.trim() || null;
-          if (draft.type === 'transfer') {
-            const from = potId(draft.pot);
-            const to = potId(draft.toPot);
-            if (from === to) throw new Error('Pick two different pots');
-            const legs = { note, occurred_on: draft.date };
-            if (existing?.transfer_id) {
-              const rows = await all<{ id: string; amount_cents: number }>(
-                'select id, amount_cents from transactions where user_id = ? and transfer_id = ?',
-                uid(),
-                existing.transfer_id
-              );
-              const incoming = rows.find((r) => r.amount_cents > 0);
-              const outgoing = rows.find((r) => r.amount_cents < 0);
-              if (rows.length !== 2 || !incoming || !outgoing) throw new Error('Transfer not found');
-              return tracked(async (t) => {
-                await t.update('transactions', ['id', incoming.id], { account_id: to, amount_cents: draft.minor, ...legs });
-                await t.update('transactions', ['id', outgoing.id], { account_id: from, amount_cents: -draft.minor, ...legs });
-              });
-            }
-            const tid = randomUUID();
-            return tracked(async (t) => {
-              await t.insert('transactions', { account_id: from, kind: 'transfer', amount_cents: -draft.minor, transfer_id: tid, ...legs });
-              await t.insert('transactions', { account_id: to, kind: 'transfer', amount_cents: draft.minor, transfer_id: tid, ...legs });
-            });
-          }
-
-          const fields = {
-            account_id: potId(draft.pot),
-            amount_cents: draft.type === 'expense' ? -draft.minor : draft.minor,
-            category_id: draft.type === 'expense' ? draft.categoryId : null,
+      saveEntry: (draft, existing) => {
+        const note = draft.note.trim() || null;
+        if (draft.type === 'transfer') {
+          const args = {
+            amount: draft.minor,
+            from_pot: draft.pot,
+            to_pot: draft.toPot,
             note,
             occurred_on: draft.date,
           };
-          if (existing) return tracked((t) => t.update('transactions', ['id', existing.id], fields).then(() => {}));
-
-          const cigs = draft.type === 'expense' ? draft.cigarettes : undefined;
-          return tracked(async (t) => {
-            const id = await t.insert('transactions', { ...fields, kind: draft.type });
-            if (!cigs) return;
-            await t.exec(
-              `insert into cig_packs (user_id, transaction_id, brand, packs, cigarettes, price_cents, place, bought_on)
-               values (?, ?, ?, ?, ?, ?, ?, ?)`,
-              uid(),
-              id,
-              cigs.brand,
-              cigs.packs,
-              cigs.packs * CIGS_PER_PACK,
-              draft.minor,
-              cigs.place.trim() || null,
-              draft.date
-            );
-          });
-        }),
+          return run(
+            existing?.transfer_id
+              ? db.rpc('update_transfer', { transfer: existing.transfer_id, ...args })
+              : db.rpc('move_money', args)
+          );
+        }
+        const accountId = potIds[draft.pot];
+        if (!accountId) return Promise.resolve('Account not found.');
+        const fields = {
+          account_id: accountId,
+          amount_cents: draft.type === 'expense' ? -draft.minor : draft.minor,
+          category_id: draft.type === 'expense' ? draft.categoryId : null,
+          note,
+          occurred_on: draft.date,
+        };
+        if (existing) return run(db.from('transactions').update(fields).eq('id', existing.id));
+        const cigs = draft.type === 'expense' ? draft.cigarettes : undefined;
+        if (!cigs) return run(db.from('transactions').insert({ ...fields, kind: draft.type }));
+        return run(
+          (async () => {
+            const { data, error } = await db
+              .from('transactions')
+              .insert({ ...fields, kind: draft.type })
+              .select('id')
+              .single();
+            if (error || !data) return { error };
+            return db.from('cig_packs').insert({
+              transaction_id: data.id,
+              brand: cigs.brand,
+              packs: cigs.packs,
+              cigarettes: cigs.packs * CIGS_PER_PACK,
+              price_cents: draft.minor,
+              place: cigs.place.trim() || null,
+              bought_on: draft.date,
+            });
+          })()
+        );
+      },
       categorize: (entryId, categoryId) =>
-        run(() => tracked((t) => t.update('transactions', ['id', entryId], { category_id: categoryId }).then(() => {}))),
+        run(db.from('transactions').update({ category_id: categoryId }).eq('id', entryId)),
       deleteEntry: (entry) =>
-        run(() =>
-          tracked((t) =>
-            t.remove('transactions', entry.transfer_id ? ['transfer_id', entry.transfer_id] : ['id', entry.id]).then(() => {})
-          )
+        run(
+          entry.transfer_id
+            ? db.from('transactions').delete().eq('transfer_id', entry.transfer_id)
+            : db.from('transactions').delete().eq('id', entry.id)
         ),
       createCategory: (name, icon) => {
         const used = new Set(state.categories.map((c) => c.color_slot));
         const slot = [1, 2, 3, 4, 5, 6, 7, 8].find((s) => !used.has(s)) ?? null;
-        return run(() => tracked((t) => t.insert('categories', { name: name.trim(), icon, color_slot: slot }).then(() => {})));
+        return run(db.from('categories').insert({ name: name.trim(), icon, color_slot: slot }));
       },
       updateCategory: (id, name, icon) =>
-        run(() => tracked((t) => t.update('categories', ['id', id], { name: name.trim(), icon }).then(() => {}))),
-      deleteCategory: (id) =>
-        run(() =>
-          tracked(async (t) => {
-            // Its payments go back to "To sort" in the same undoable action.
-            await t.update('transactions', ['category_id', id], { category_id: null });
-            await t.remove('categories', ['id', id]);
-          })
-        ),
-      undo: (groupId) => run(() => replay(groupId, false)),
-      redo: (groupId) => run(() => replay(groupId, true)),
+        run(db.from('categories').update({ name: name.trim(), icon }).eq('id', id)),
+      deleteCategory: (id) => run(db.rpc('delete_category', { id })),
+      undo: (groupId) => run(db.rpc('replay_history', { group_id: groupId, redo: false })),
+      redo: (groupId) => run(db.rpc('replay_history', { group_id: groupId, redo: true })),
     };
   }, [refresh, potIds, state.categories]);
 
