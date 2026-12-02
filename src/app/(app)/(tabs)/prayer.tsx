@@ -3,7 +3,7 @@ import { Screen } from '@/components/screen';
 
 export default function PrayerScreen() {
   return (
-    <Screen>
+    <Screen title="Prayer">
       <PrayerModule />
     </Screen>
   );

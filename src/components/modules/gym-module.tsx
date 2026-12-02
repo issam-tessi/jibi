@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
-import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, Input, SectionTitle } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
@@ -27,7 +26,8 @@ const minutesOf = (v: GymVisit) => {
 };
 const hhmm = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
-export default function GymScreen() {
+/** Gym check-ins: weekly goal ring, check-in card, 12-week heatmap, time of day, totals and recent visits. */
+export function GymModule() {
   const { visits, error } = useGym();
   const { weekStart: startsOn, gymGoal } = usePreferences();
 
@@ -47,14 +47,15 @@ export default function GymScreen() {
   }
 
   return (
-    <Screen header={<GymHero done={perWeek.get(thisWeek) ?? 0} goal={gymGoal} streak={streak} last={visits[0]} />}>
+    <>
+      <GymHero done={perWeek.get(thisWeek) ?? 0} goal={gymGoal} streak={streak} last={visits[0]} />
       {error && <ThemedText type="small">{error}</ThemedText>}
       <CheckIn visits={visits} />
       <Heatmap visits={visits} startsOn={startsOn} />
       <TimeOfDay visits={visits} />
       <Totals visits={visits} perWeek={perWeek} />
       <RecentVisits visits={visits} />
-    </Screen>
+    </>
   );
 }
 

@@ -2,7 +2,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Pro
 
 import type { Tables } from '@/lib/database.types';
 import { addDays, today } from '@/lib/dates';
-import { supabase } from '@/lib/supabase';
+import { all, attempt, uid, write } from '@/lib/db/client';
 
 export type Workout = Tables<'workouts'> & { sets: Tables<'workout_sets'>[] };
 export type DraftSet = { weight: number | null; reps: number };
@@ -22,57 +22,72 @@ export function WorkoutProvider({ children }: PropsWithChildren) {
   const [state, setState] = useState<WorkoutState>({ workouts: [], loading: true, error: null });
 
   const refresh = useCallback(async () => {
-    const since = new Date(`${addDays(today(), -365)}T00:00:00`).toISOString();
-    const { data, error } = await supabase
-      .from('workouts')
-      .select('*, sets:workout_sets(*)')
-      .gte('performed_at', since)
-      .order('performed_at', { ascending: false })
-      .limit(500);
-    const workouts = ((data ?? []) as Workout[]).map((w) => ({
-      ...w,
-      sets: [...w.sets].sort((a, b) => a.position - b.position).map((s) => ({ ...s, weight_kg: s.weight_kg === null ? null : Number(s.weight_kg) })),
-    }));
-    setState({ workouts, loading: false, error: error?.message ?? null });
+    try {
+      const user = uid();
+      const since = new Date(`${addDays(today(), -365)}T00:00:00`).toISOString();
+      const [rows, sets] = await Promise.all([
+        all<Tables<'workouts'>>(
+          'select * from workouts where user_id = ? and performed_at >= ? order by performed_at desc limit 500',
+          user,
+          since
+        ),
+        all<Tables<'workout_sets'>>(
+          `select s.* from workout_sets s join workouts w on w.id = s.workout_id
+           where s.user_id = ? and w.performed_at >= ? order by s.position`,
+          user,
+          since
+        ),
+      ]);
+      const byWorkout = new Map<string, Tables<'workout_sets'>[]>();
+      for (const s of sets) byWorkout.set(s.workout_id, [...(byWorkout.get(s.workout_id) ?? []), s]);
+      setState({ workouts: rows.map((w) => ({ ...w, sets: byWorkout.get(w.id) ?? [] })), loading: false, error: null });
+    } catch (e) {
+      setState((s) => ({ ...s, loading: false, error: e instanceof Error ? e.message : String(e) }));
+    }
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     refresh();
   }, [refresh]);
 
-  const actions = useMemo<WorkoutActions>(
-    () => ({
+  const actions = useMemo<WorkoutActions>(() => {
+    const run = async (task: () => Promise<unknown>) => {
+      const error = await attempt(task);
+      if (!error) await refresh();
+      return error;
+    };
+    return {
       refresh,
-      saveWorkout: async ({ at, name, note, exercises }) => {
-        const { data, error } = await supabase
-          .from('workouts')
-          .insert({ performed_at: at.toISOString(), name, note: note.trim() || null })
-          .select('id')
-          .single();
-        if (error || !data) return error?.message ?? 'Could not save the workout.';
-        let position = 0;
-        const rows = exercises.flatMap((e) =>
-          e.sets.map((s) => ({ workout_id: data.id, exercise: e.name, position: position++, weight_kg: s.weight, reps: s.reps }))
-        );
-        if (rows.length) {
-          const res = await supabase.from('workout_sets').insert(rows);
-          if (res.error) {
-            await supabase.from('workouts').delete().eq('id', data.id);
-            return res.error.message;
-          }
-        }
-        await refresh();
-        return null;
-      },
-      deleteWorkout: async (id) => {
-        const { error } = await supabase.from('workouts').delete().eq('id', id);
-        if (!error) await refresh();
-        return error?.message ?? null;
-      },
-    }),
-    [refresh]
-  );
+      // One transaction: the workout and its sets are saved together or not at all.
+      saveWorkout: ({ at, name, note, exercises }) =>
+        run(() =>
+          write(async (db) => {
+            const user = uid();
+            const workout = await db.getFirstAsync<{ id: string }>(
+              'insert into workouts (user_id, performed_at, name, note) values (?, ?, ?, ?) returning id',
+              user,
+              at.toISOString(),
+              name,
+              note.trim() || null
+            );
+            if (!workout) throw new Error('Could not save the workout.');
+            let position = 0;
+            for (const e of exercises)
+              for (const s of e.sets)
+                await db.runAsync(
+                  'insert into workout_sets (user_id, workout_id, exercise, position, weight_kg, reps) values (?, ?, ?, ?, ?, ?)',
+                  user,
+                  workout.id,
+                  e.name,
+                  position++,
+                  s.weight,
+                  s.reps
+                );
+          })
+        ),
+      deleteWorkout: (id) => run(() => write((db) => db.runAsync('delete from workouts where id = ? and user_id = ?', id, uid()))),
+    };
+  }, [refresh]);
 
   return <Context value={{ ...state, ...actions }}>{children}</Context>;
 }

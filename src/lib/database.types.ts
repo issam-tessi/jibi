@@ -1,5 +1,4 @@
-// Hand-written to match supabase/migrations. Once you have a Supabase project, regenerate with:
-//   npx supabase gen types typescript --project-id <ref> > src/lib/database.types.ts
+// Row types for the local SQLite schema in src/lib/db/schema.ts (kept in sync by hand).
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -233,36 +232,6 @@ export type Database = {
           to_account_kind: AccountKind | null;
         };
         Relationships: [];
-      };
-    };
-    Functions: {
-      list_app_users: {
-        Args: never;
-        Returns: {
-          username: string;
-          display_name: string;
-          icon: string;
-          has_password: boolean;
-        }[];
-      };
-      move_money: {
-        Args: { amount: number; from_pot: AccountKind; to_pot: AccountKind; note?: string | null; occurred_on?: string };
-        Returns: string;
-      };
-      replay_history: {
-        Args: { group_id: number; redo: boolean };
-        Returns: undefined;
-      };
-      update_transfer: {
-        Args: {
-          transfer: string;
-          amount: number;
-          from_pot: AccountKind;
-          to_pot: AccountKind;
-          note?: string | null;
-          occurred_on?: string;
-        };
-        Returns: undefined;
       };
     };
     Enums: { [_ in never]: never };

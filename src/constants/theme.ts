@@ -6,51 +6,62 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
+/**
+ * My GTA palette: neon nights. iOS grouped-list structure with a violet cast, night-purple hero,
+ * hot-pink accent (deeper in light mode for contrast) and teal as the second neon.
+ * Text colors meet 4.5:1 on the surfaces they sit on (checked against card and background).
+ */
 export const Colors = {
   light: {
-    text: '#0b0b0b',
-    textSecondary: '#52514e',
-    textMuted: '#898781',
-    background: '#f9f9f7',
-    backgroundElement: '#efeee9',
-    backgroundSelected: '#e1e0d9',
-    card: '#ffffff',
-    border: 'rgba(11,11,11,0.10)',
-    // Hero balance card
-    hero: '#14213d',
-    heroText: '#ffffff',
-    heroTextSecondary: '#b9c3d9',
+    text: '#120A1C',
+    textSecondary: '#6B6475', // 5.0:1 on background, 5.7:1 on card
+    textMuted: '#77707F', // 4.8:1 on card
+    background: '#F3F0F7',
+    backgroundElement: '#ECE8F2',
+    backgroundSelected: '#E1DBEA',
+    card: '#FFFFFF',
+    border: 'rgba(42,11,69,0.14)',
+    // Hero balance card: night purple with a sunset stripe
+    hero: '#2A0B45',
+    heroText: '#FFFFFF', // 17:1
+    heroTextSecondary: '#D9C8F0', // 10.9:1
     // Money semantics (always paired with a sign/icon, never color alone)
-    income: '#006300',
-    expense: '#c23434',
-    savings: '#2a78d6',
-    unsorted: '#a8a69f',
-    accent: '#2a78d6',
-    // Faint brand-indigo tints that page and tab-bar gradients fade into.
-    backgroundTint: '#efedfb',
-    cardTint: '#f5f3ff',
+    income: '#1F7A35', // 5.4:1
+    expense: '#D70015', // 5.4:1
+    savings: '#5856D6', // 5.7:1
+    unsorted: '#B3ABBE',
+    accent: '#D6246E', // hot pink, 4.8:1 on white
+    onAccent: '#FFFFFF', // 4.8:1 on accent
+    neon: '#0FA3B5', // teal, second neon
+    backgroundTint: '#F3F0F7',
+    cardTint: '#FFFFFF',
   },
   dark: {
-    text: '#ffffff',
-    textSecondary: '#c3c2b7',
-    textMuted: '#898781',
-    background: '#0d0d0d',
-    backgroundElement: '#1f1f1d',
-    backgroundSelected: '#2c2c2a',
-    card: '#1a1a19',
-    border: 'rgba(255,255,255,0.10)',
-    hero: '#1b2a4a',
-    heroText: '#ffffff',
-    heroTextSecondary: '#a9b6d1',
-    income: '#0ca30c',
-    expense: '#e66767',
-    savings: '#3987e5',
-    unsorted: '#5c5b57',
-    accent: '#3987e5',
-    backgroundTint: '#13112a',
-    cardTint: '#1d1b2e',
+    text: '#FFFFFF',
+    textSecondary: '#A99DB8', // 7.1:1 on card
+    textMuted: '#9A8EAA', // 5.9:1 on card
+    background: '#0B0614',
+    backgroundElement: '#2A2038',
+    backgroundSelected: '#382B4A',
+    card: '#1A1226',
+    border: 'rgba(201,184,232,0.16)',
+    hero: '#2A0B45',
+    heroText: '#FFFFFF',
+    heroTextSecondary: '#D9C8F0',
+    income: '#30D158',
+    expense: '#FF453A',
+    savings: '#7D7AFF',
+    unsorted: '#5E5470',
+    accent: '#FF5C9A', // 6.3:1 on card
+    onAccent: '#1A0630', // 6.5:1 on accent
+    neon: '#2EC4D6',
+    backgroundTint: '#0B0614',
+    cardTint: '#1A1226',
   },
 } as const;
+
+/** Sunset stripe colors, top to bottom (from the app icon). */
+export const Sunset = ['#FFD23F', '#FF9F1C', '#FF6B3D', '#FF3C83', '#C81E8A'] as const;
 
 /** Panic mode: ember-on-charcoal, used in both light and dark mode while panic mode is on. */
 export const PanicColors = {
@@ -70,6 +81,8 @@ export const PanicColors = {
   savings: '#ffb020',
   unsorted: '#6b4a44',
   accent: '#ff7a1a',
+  onAccent: '#140606',
+  neon: '#ffb020',
   backgroundTint: '#2a0905',
   cardTint: '#2e0c08',
 } as const satisfies Record<keyof typeof Colors.dark, string>;
@@ -137,5 +150,5 @@ export const Radius = {
 } as const;
 
 /** Height of the bottom tab bar (above the safe-area inset). */
-export const BottomTabInset = 64;
+export const BottomTabInset = 72;
 export const MaxContentWidth = 720;

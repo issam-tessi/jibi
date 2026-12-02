@@ -4,15 +4,14 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleShee
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EyeIcon } from '@/components/eye-icon';
-import { GradientFill } from '@/components/gradient-fill';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Logo } from '@/components/logo';
 import { Button, Input } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { appUserEmail, useAppUsers, type AppUser } from '@/hooks/use-app-users';
+import { useAppUsers, type AppUser } from '@/hooks/use-app-users';
 import { useTheme } from '@/hooks/use-theme';
-import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/providers/auth-provider';
 
 const MIN_PASSWORD_LENGTH = 6;
 
@@ -34,7 +33,6 @@ export default function SignInScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <GradientFill from={theme.background} to={theme.backgroundTint} angle="diagonal" />
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.form}>
           {selected ? (
@@ -42,9 +40,11 @@ export default function SignInScreen() {
           ) : (
             <>
               <View style={styles.brand}>
-                <Logo size={72} />
-                <ThemedText style={styles.wordmark}>jibi</ThemedText>
-                <ThemedText themeColor="textSecondary">Who’s using jibi?</ThemedText>
+                <Logo size={88} />
+                <ThemedText type="title" style={styles.wordmark} accessibilityRole="header">
+                  My GTA
+                </ThemedText>
+                <ThemedText themeColor="textSecondary">Who’s using My GTA?</ThemedText>
               </View>
 
               {error && <ThemedText type="small">{error}</ThemedText>}
@@ -104,6 +104,7 @@ function UserTile({ user, color, last, onPress }: { user: AppUser; color: string
 
 function PasswordStep({ user, color, onBack }: { user: AppUser; color: string; onBack: () => void }) {
   const theme = useTheme();
+  const { setPassword: createPassword, signIn } = useAuth();
   const [visible, setVisible] = useState(false);
   const isSetup = !user.has_password;
   const [password, setPassword] = useState('');
@@ -120,31 +121,17 @@ function PasswordStep({ user, color, onBack }: { user: AppUser; color: string; o
     }
 
     setBusy(true);
-    const email = appUserEmail(user.username);
-    const { data, error } = isSetup
-      ? await supabase.auth.signUp({ email, password })
-      : await supabase.auth.signInWithPassword({ email, password });
-    // Signing in with the password proves ownership, so it resets this device's Face ID lock
-    // (escape hatch if the passkey was deleted or Face ID stops working).
-    if (data.user) await AsyncStorage.removeItem(`jibi.lock.enabled.${data.user.id}`).catch(() => {});
-    if (data.session) await AsyncStorage.setItem(LAST_USER_KEY, user.username).catch(() => {});
+    const error = isSetup ? await createPassword(user.username, password) : await signIn(user.username, password);
     setBusy(false);
-
-    if (error) {
-      setMessage(error.message === 'Invalid login credentials' ? 'Wrong password.' : error.message);
-    } else if (!data.session) {
-      // Happens if "Confirm email" is still enabled in Supabase Auth settings.
-      setMessage('Account created but not signed in: disable "Confirm email" in Supabase Auth.');
-    }
-    // On success the auth listener swaps the navigator to the app.
+    if (error) return setMessage(error);
+    await AsyncStorage.setItem(LAST_USER_KEY, user.username).catch(() => {});
+    // On success the auth provider swaps the navigator to the app.
   }
 
   return (
     <>
       <Pressable onPress={onBack} hitSlop={8} accessibilityRole="button" style={styles.back}>
-        <ThemedText type="small" themeColor="textSecondary">
-          ‹ Not {user.display_name}?
-        </ThemedText>
+        <ThemedText style={{ color: theme.accent }}>‹ Not {user.display_name}?</ThemedText>
       </Pressable>
 
       <View style={styles.header}>
@@ -202,7 +189,7 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.four },
   form: { width: '100%', maxWidth: 420, gap: Spacing.four },
   brand: { alignItems: 'center', gap: Spacing.one },
-  wordmark: { fontSize: 30, lineHeight: 36, fontWeight: 700, letterSpacing: -0.5, marginTop: Spacing.two },
+  wordmark: { marginTop: Spacing.three },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: Spacing.two, rowGap: Spacing.four },
   tile: { width: 108, alignItems: 'center', gap: Spacing.one },
   ring: { borderWidth: 2, borderRadius: 999, padding: 3 },
@@ -211,11 +198,11 @@ const styles = StyleSheet.create({
   badgeText: { color: '#ffffff', fontSize: 10, lineHeight: 14, fontWeight: 800, letterSpacing: 0.6 },
   lastText: { fontSize: 11, lineHeight: 16, fontWeight: 700 },
   badgeSpacer: { height: 16 },
-  back: { alignSelf: 'flex-start' },
+  back: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   header: { alignItems: 'center', gap: Spacing.two },
   center: { textAlign: 'center' },
   passwordRow: { justifyContent: 'center' },
   passwordInput: { paddingRight: 48 },
-  eye: { position: 'absolute', right: Spacing.three },
+  eye: { position: 'absolute', right: Spacing.two, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
 });

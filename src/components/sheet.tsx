@@ -3,30 +3,28 @@ import type { PropsWithChildren } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { GradientFill } from '@/components/gradient-fill';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-/** Shell for modal screens: title + close button, scrollable body. */
+/** Shell for modal screens: an iOS sheet nav bar (Cancel leading, centred title) over a grouped, scrolling body. */
 export function Sheet({ title, children }: PropsWithChildren<{ title: string }>) {
   const theme = useTheme();
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
     <ThemedView style={styles.container}>
-      <GradientFill from={theme.background} to={theme.backgroundTint} angle="diagonal" />
       <SafeAreaView style={styles.safeArea}>
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={[styles.grabber, { backgroundColor: theme.backgroundSelected }]} />
           <View style={styles.header}>
-            <ThemedText type="smallBold" style={styles.title}>
+            <Pressable onPress={close} hitSlop={12} accessibilityRole="button" style={styles.side}>
+              <ThemedText style={{ color: theme.accent }}>Cancel</ThemedText>
+            </Pressable>
+            <ThemedText type="headline" style={styles.title} numberOfLines={1} accessibilityRole="header">
               {title}
             </ThemedText>
-            <Pressable onPress={close} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">
-              <ThemedText themeColor="textSecondary">Cancel</ThemedText>
-            </Pressable>
+            <View style={styles.side} />
           </View>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             {children}
@@ -41,12 +39,19 @@ const styles = StyleSheet.create({
   container: { flex: 1, alignItems: 'center' },
   safeArea: { flex: 1, width: '100%', maxWidth: 560 },
   flex: { flex: 1 },
+  grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, marginTop: Spacing.two },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.three,
+    minHeight: 52,
+    paddingHorizontal: Spacing.three,
   },
-  title: { flex: 1, fontSize: 17 },
-  content: { gap: Spacing.four, paddingHorizontal: Spacing.four, paddingBottom: Spacing.six },
+  side: { minWidth: 72, minHeight: 44, justifyContent: 'center' },
+  title: { flex: 1, textAlign: 'center' },
+  content: {
+    gap: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.six,
+  },
 });

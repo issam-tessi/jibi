@@ -33,8 +33,8 @@ export async function enrollBiometric(userId: string, name: string) {
     const credential = (await navigator.credentials.create({
       publicKey: {
         challenge: random(32),
-        rp: { name: 'jibi' },
-        user: { id: new TextEncoder().encode(userId), name: `${name} (jibi)`, displayName: name },
+        rp: { name: 'My GTA' },
+        user: { id: new TextEncoder().encode(userId), name: `${name} (My GTA)`, displayName: name },
         pubKeyCredParams: [
           { type: 'public-key', alg: -7 },
           { type: 'public-key', alg: -257 },

@@ -13,7 +13,7 @@ import { useCategoryColor, useTheme } from '@/hooks/use-theme';
 import type { Database } from '@/lib/database.types';
 import { formatDay, formatMonth, monthRange, toISODate, today } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
-import { supabase } from '@/lib/supabase';
+import { entriesBetween, expensesSince } from '@/lib/db/queries';
 import { useFinance } from '@/providers/finance-provider';
 
 type ViewRow = Database['public']['Views']['entries']['Row'];
@@ -45,14 +45,7 @@ export default function InsightsScreen() {
   // Refetch when the month changes or any entry is added/edited (activity changes).
   useEffect(() => {
     let cancelled = false;
-    supabase
-      .from('entries')
-      .select('*')
-      .gte('occurred_on', from)
-      .lt('occurred_on', to)
-      .order('occurred_on', { ascending: false })
-      .order('created_at', { ascending: false })
-      .then(({ data }) => !cancelled && setMonthRows(data ?? []));
+    entriesBetween(from, to).then((rows) => !cancelled && setMonthRows(rows));
     return () => {
       cancelled = true;
     };
@@ -60,12 +53,7 @@ export default function InsightsScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    supabase
-      .from('entries')
-      .select('amount_cents, occurred_on')
-      .eq('kind', 'expense')
-      .gte('occurred_on', yearFrom)
-      .then(({ data }) => !cancelled && setYearRows(data ?? []));
+    expensesSince(yearFrom).then((rows) => !cancelled && setYearRows(rows));
     return () => {
       cancelled = true;
     };
@@ -169,7 +157,7 @@ export default function InsightsScreen() {
   }
 
   return (
-    <Screen>
+    <Screen title="Insights">
       <Segmented
         options={[
           { value: 'days', label: 'Days' },

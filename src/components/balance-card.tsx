@@ -6,7 +6,7 @@ import { EyeIcon } from '@/components/eye-icon';
 import { FireField } from '@/components/fire';
 import { PanicButton } from '@/components/panic-button';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Fonts, Radius, Spacing, Sunset } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { formatMoney } from '@/lib/money';
 import { POTS } from '@/lib/pots';
@@ -38,6 +38,13 @@ export function BalanceCard() {
       accessibilityLabel={locked ? 'Balances hidden. Unlock with Face ID' : undefined}
       style={[styles.card, { backgroundColor: theme.hero }]}>
       {panic.active && <FireField embers={14} smoke={4} seed={2} />}
+      {!panic.active && (
+        <View style={styles.sunset} pointerEvents="none">
+          {Sunset.map((c) => (
+            <View key={c} style={[styles.sunsetBand, { backgroundColor: c }]} />
+          ))}
+        </View>
+      )}
       <View style={styles.totalRow}>
         <View style={styles.flex}>
           <ThemedText style={[styles.label, { color: theme.heroTextSecondary }]}>
@@ -101,21 +108,26 @@ export function BalanceCard() {
 
 const styles = StyleSheet.create({
   card: {
-    gap: Spacing.two,
+    gap: Spacing.three,
     borderRadius: Radius.large,
+    borderCurve: 'continuous',
     overflow: 'hidden',
-    paddingVertical: Spacing.two + Spacing.one,
+    paddingTop: Spacing.three,
+    paddingBottom: Spacing.three + 12,
     paddingHorizontal: Spacing.three,
   },
   flex: { flex: 1 },
+  /** Signature: the icon's sunset as five thin bands along the bottom edge. */
+  sunset: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  sunsetBand: { height: 2.5 },
   totalRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  label: { fontSize: 12, lineHeight: 16, fontWeight: 500 },
-  amount: { fontSize: 26, lineHeight: 32, fontWeight: 700, fontVariant: ['tabular-nums'] },
+  label: { fontSize: 15, lineHeight: 20, fontWeight: 500 },
+  amount: { fontFamily: Fonts.rounded, fontSize: 40, lineHeight: 48, fontWeight: 700, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   masked: { letterSpacing: 2 },
   lockButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.12)',
@@ -126,11 +138,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.one,
-    paddingVertical: Spacing.one + Spacing.half,
+    paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.two,
-    borderRadius: Radius.small,
+    borderRadius: Radius.medium,
   },
-  potIcon: { fontSize: 13, lineHeight: 18 },
-  potAmount: { flex: 1, fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
-  hint: { fontSize: 12, lineHeight: 16, textAlign: 'center' },
+  potIcon: { fontSize: 14, lineHeight: 20 },
+  potAmount: { flex: 1, fontFamily: Fonts.rounded, fontSize: 14, lineHeight: 20, fontVariant: ['tabular-nums'] },
+  hint: { fontSize: 13, lineHeight: 18, textAlign: 'center' },
 });

@@ -11,7 +11,6 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BalanceCard } from '@/components/balance-card';
-import { GradientFill } from '@/components/gradient-fill';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -26,10 +25,16 @@ const PULL_TRIGGER = 70;
 const PULL_MAX = 110;
 
 /**
- * Tab screen shell: a pinned header (the balance card unless a tab brings its own) above scrolling content,
- * clear of the bottom tab bar. Pull down to reload.
+ * Tab screen shell on the grouped background, clear of the floating tab bar. Pull down to reload.
+ * With a `title`, the screen opens on an iOS large title that scrolls with the content (and `header`
+ * becomes an optional accessory beside it). Without one, `header` is pinned above the content and
+ * defaults to the balance card.
  */
-export function Screen({ children, header }: PropsWithChildren<{ header?: ReactNode }>) {
+export function Screen({
+  children,
+  header,
+  title,
+}: PropsWithChildren<{ header?: ReactNode; title?: string }>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const finance = useFinance();
@@ -52,9 +57,10 @@ export function Screen({ children, header }: PropsWithChildren<{ header?: ReactN
 
   return (
     <ThemedView style={styles.container}>
-      <GradientFill from={theme.background} to={theme.backgroundTint} angle="diagonal" />
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
-        {header !== null && <View style={styles.header}>{header === undefined ? <BalanceCard /> : header}</View>}
+        {title === undefined && header !== null && (
+          <View style={styles.header}>{header === undefined ? <BalanceCard /> : header}</View>
+        )}
         <ScrollView
           contentContainerStyle={[styles.content, { paddingBottom: BottomTabInset + insets.bottom + Spacing.five }]}
           keyboardShouldPersistTaps="handled"
@@ -76,6 +82,14 @@ export function Screen({ children, header }: PropsWithChildren<{ header?: ReactN
                   ↓
                 </ThemedText>
               )}
+            </View>
+          )}
+          {title !== undefined && (
+            <View style={styles.largeTitle}>
+              <ThemedText type="title" accessibilityRole="header" style={styles.flex}>
+                {title}
+              </ThemedText>
+              {header}
             </View>
           )}
           {children}
@@ -131,5 +145,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.two,
   },
+  flex: { flex: 1 },
+  largeTitle: { flexDirection: "row", alignItems: "center", gap: Spacing.two, paddingHorizontal: Spacing.one, paddingTop: Spacing.two },
   pull: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: -Spacing.three },
 });

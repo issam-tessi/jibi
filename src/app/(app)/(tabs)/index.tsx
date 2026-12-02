@@ -13,7 +13,7 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Database } from '@/lib/database.types';
 import { addDays, formatDay, formatMonth, formatWeek, monthRange, today, weekStart } from '@/lib/dates';
 import { formatMoney, minorDigits } from '@/lib/money';
-import { supabase } from '@/lib/supabase';
+import { entriesBetween } from '@/lib/db/queries';
 import { useFinance, type Entry } from '@/providers/finance-provider';
 import { usePreferences, type HomeView } from '@/providers/preferences-provider';
 
@@ -42,14 +42,7 @@ export default function HomeScreen() {
   useEffect(() => {
     if (view === 'recent') return;
     let cancelled = false;
-    supabase
-      .from('entries')
-      .select('*')
-      .gte('occurred_on', range.from)
-      .lt('occurred_on', range.to)
-      .order('occurred_on', { ascending: false })
-      .order('created_at', { ascending: false })
-      .then(({ data }) => !cancelled && setRangeRows(data ?? []));
+    entriesBetween(range.from, range.to).then((rows) => !cancelled && setRangeRows(rows));
     return () => {
       cancelled = true;
     };
@@ -108,12 +101,12 @@ export default function HomeScreen() {
       )}
 
       <View style={styles.activityHeader}>
-        <ThemedText type="smallBold" style={styles.flex}>
+        <ThemedText type="title3" style={styles.flex} accessibilityRole="header">
           Activity
         </ThemedText>
-        <ToolButton label="↶ Undo" disabled={!lastDone} onPress={() => lastDone && undo(lastDone.groupId)} />
-        <ToolButton label="↷ Redo" disabled={!nextRedo} onPress={() => nextRedo && redo(nextRedo.groupId)} />
-        <ToolButton label="🕘 History" onPress={() => router.push('/history')} />
+        <ToolButton label="Undo" disabled={!lastDone} onPress={() => lastDone && undo(lastDone.groupId)} />
+        <ToolButton label="Redo" disabled={!nextRedo} onPress={() => nextRedo && redo(nextRedo.groupId)} />
+        <ToolButton label="History" onPress={() => router.push('/history')} />
       </View>
 
       <Segmented
@@ -245,7 +238,7 @@ function ActionButton({ type, icon, label }: { type: EntryType; icon: string; la
       onPress={() => router.push({ pathname: '/entry', params: { type } })}
       style={({ pressed }) => [
         styles.action,
-        { backgroundColor: theme.card, borderColor: theme.border },
+        { backgroundColor: theme.card },
         pressed && styles.pressed,
       ]}>
       <View style={[styles.actionIcon, { backgroundColor: tint }]}>
@@ -265,11 +258,13 @@ function ToolButton({ label, onPress, disabled }: { label: string; onPress: () =
       accessibilityRole="button"
       style={({ pressed }) => [
         styles.tool,
-        { backgroundColor: theme.backgroundElement },
+        { backgroundColor: theme.accent + '1A' },
         pressed && styles.pressed,
         disabled && styles.disabled,
       ]}>
-      <ThemedText type="small">{label}</ThemedText>
+      <ThemedText type="smallBold" style={{ color: theme.accent }}>
+        {label}
+      </ThemedText>
     </Pressable>
   );
 }
@@ -311,19 +306,19 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     paddingVertical: Spacing.three,
     borderRadius: Radius.large,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderCurve: 'continuous',
   },
-  actionIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  actionIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   actionIconText: { color: '#ffffff', fontSize: 20, lineHeight: 24, fontWeight: 700 },
   pressed: { opacity: 0.7 },
   disabled: { opacity: 0.35 },
   list: { paddingVertical: Spacing.two, gap: Spacing.one },
   more: { paddingVertical: Spacing.one },
-  activityHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.one },
-  tool: { paddingVertical: Spacing.one + 2, paddingHorizontal: Spacing.two + 2, borderRadius: Radius.small },
+  activityHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.one, marginTop: Spacing.two },
+  tool: { minHeight: 32, justifyContent: 'center', paddingHorizontal: Spacing.three, borderRadius: 999 },
   nav: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  navLabel: { flex: 1, textAlign: 'center', fontSize: 16, textTransform: 'capitalize' },
-  arrow: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  navLabel: { flex: 1, textAlign: 'center', fontSize: 17, textTransform: 'capitalize' },
+  arrow: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   summary: { flexDirection: 'row', gap: Spacing.two },
   summaryTile: { flex: 1, gap: Spacing.half, paddingVertical: Spacing.two },
   calendarHint: { marginTop: Spacing.two, textAlign: 'center' },

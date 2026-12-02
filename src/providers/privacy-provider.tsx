@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, use, useCallback, useEffect, useState, type PropsWithChildren } from 'react';
 import { AppState } from 'react-native';
 
-import { usernameFromEmail } from '@/hooks/use-app-users';
 import { biometricAvailable, enrollBiometric, forgetBiometric, verifyBiometric } from '@/lib/biometric';
 import { useAuth } from '@/providers/auth-provider';
 
@@ -25,12 +24,12 @@ const PrivacyContext = createContext<Privacy | null>(null);
 
 /**
  * Privacy screen for balances: hides amounts until the device owner passes Face ID.
- * It's a shoulder-surfing guard, not encryption — data access is still governed by sign-in and RLS.
+ * It's a shoulder-surfing guard, not encryption — data access is still governed by profile sign-in.
  */
 export function PrivacyProvider({ children }: PropsWithChildren) {
   const { session } = useAuth();
   const userId = session?.user.id ?? '';
-  const name = usernameFromEmail(session?.user.email);
+  const name = session?.user.username ?? '';
   const settingKey = `jibi.lock.enabled.${userId}`;
 
   const [enabled, setEnabled] = useState(false);

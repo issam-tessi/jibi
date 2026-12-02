@@ -1,48 +1,44 @@
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Tabs, TabList, TabSlot, TabTrigger, type TabListProps, type TabTriggerSlotProps } from 'expo-router/ui';
-import { createContext, use, useRef, type ComponentType } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { type ComponentType } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GradientFill } from '@/components/gradient-fill';
-import { Logo } from '@/components/logo';
-import { GymIcon, InsightsIcon, PacksIcon, PrayerIcon, SettingsIcon, WorkoutsIcon } from '@/components/tab-icons';
-import { BottomTabInset, Spacing } from '@/constants/theme';
+import { HealthIcon, InsightsIcon, MoneyIcon, PrayerIcon, SettingsIcon } from '@/components/tab-icons';
+import { ThemedText } from '@/components/themed-text';
+import { Spacing } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 
-type Icon = ComponentType<{ color: string; strong?: boolean }>;
+type Icon = ComponentType<{ color: string; strong?: boolean; size?: number }>;
 
-const TAB_W = 60;
-const HOME_W = 76;
-/** Room above the bar for the raised logo (the scroll view would clip anything outside it). */
-const LIFT = 26;
+const BAR_HEIGHT = 62;
+const glass = isLiquidGlassAvailable();
 
-/** Scrollable bottom bar of icon tabs with the jibi logo raised in the middle; the logo is Home. */
+/**
+ * Five tabs in a floating bar: Liquid Glass on iOS 26, a frosted capsule elsewhere.
+ * Tabs navigate only; actions live on the screens.
+ */
 export default function AppTabs() {
   return (
     <Tabs>
       <TabSlot style={styles.slot} />
       <TabList asChild>
         <BottomBar>
-          <TabTrigger name="insights" href="/insights" asChild>
-            <IconTab icon={InsightsIcon} label="Insights" />
-          </TabTrigger>
-          <TabTrigger name="gym" href="/gym" asChild>
-            <IconTab icon={GymIcon} label="Gym" />
-          </TabTrigger>
-          <TabTrigger name="packs" href="/packs" asChild>
-            <IconTab icon={PacksIcon} label="Packs" />
-          </TabTrigger>
           <TabTrigger name="index" href="/" asChild>
-            <HomeTab />
+            <Tab icon={MoneyIcon} label="Money" />
+          </TabTrigger>
+          <TabTrigger name="insights" href="/insights" asChild>
+            <Tab icon={InsightsIcon} label="Insights" />
           </TabTrigger>
           <TabTrigger name="prayer" href="/prayer" asChild>
-            <IconTab icon={PrayerIcon} label="Prayer" />
+            <Tab icon={PrayerIcon} label="Prayer" />
           </TabTrigger>
-          <TabTrigger name="workouts" href="/workouts" asChild>
-            <IconTab icon={WorkoutsIcon} label="Workouts" />
+          <TabTrigger name="health" href="/health" asChild>
+            <Tab icon={HealthIcon} label="Health" />
           </TabTrigger>
           <TabTrigger name="settings" href="/settings" asChild>
-            <IconTab icon={SettingsIcon} label="Settings" />
+            <Tab icon={SettingsIcon} label="Settings" />
           </TabTrigger>
         </BottomBar>
       </TabList>
@@ -50,97 +46,82 @@ export default function AppTabs() {
   );
 }
 
-/** Lets the focused tab scroll itself into the middle of the bar. */
-const RevealContext = createContext<(x: number, width: number) => void>(() => {});
-
 function BottomBar({ children, style, ...props }: TabListProps) {
   const theme = useTheme();
+  const scheme = useColorScheme();
   const insets = useSafeAreaInsets();
-  const scroller = useRef<ScrollView>(null);
-  const viewport = useRef(0);
-  const reveal = (x: number, width: number) =>
-    scroller.current?.scrollTo({ x: Math.max(0, x + width / 2 - viewport.current / 2), animated: true });
+  const bottom = Math.max(insets.bottom - Spacing.two, Spacing.two);
+
+  const surface = glass ? (
+    <GlassView style={StyleSheet.absoluteFill} glassEffectStyle="regular" />
+  ) : (
+    <View
+      style={[
+        StyleSheet.absoluteFill,
+        styles.frost,
+        {
+          backgroundColor: scheme === 'dark' ? 'rgba(32,22,46,0.8)' : 'rgba(255,255,255,0.8)',
+          borderColor: theme.border,
+        },
+      ]}
+    />
+  );
 
   return (
-    <View {...props} style={styles.bar} pointerEvents="box-none">
-      <View
-        style={[
-          styles.background,
-          { top: LIFT, backgroundColor: theme.card, borderColor: theme.border },
-        ]}>
-        <GradientFill from={theme.card} to={theme.cardTint} />
-      </View>
-      <RevealContext value={reveal}>
-        <ScrollView
-          ref={scroller}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          onLayout={(e) => (viewport.current = e.nativeEvent.layout.width)}
-          contentContainerStyle={[styles.row, { paddingBottom: Math.max(insets.bottom, Spacing.two) }]}>
-          {children}
-        </ScrollView>
-      </RevealContext>
+    <View {...props} style={[styles.bar, { bottom }]} accessibilityRole="tablist">
+      {surface}
+      <View style={styles.row}>{children}</View>
     </View>
   );
 }
 
-function IconTab({ icon: Icon, label, isFocused, ...props }: TabTriggerSlotProps & { icon: Icon; label: string }) {
+function Tab({ icon: Icon, label, isFocused, ...props }: TabTriggerSlotProps & { icon: Icon; label: string }) {
   const theme = useTheme();
-  const reveal = use(RevealContext);
-  const color = isFocused ? theme.text : theme.textMuted;
+  const color = isFocused ? theme.accent : theme.textSecondary;
   return (
     <Pressable
       {...props}
-      onLayout={(e) => isFocused && reveal(e.nativeEvent.layout.x, e.nativeEvent.layout.width)}
       accessibilityRole="tab"
       accessibilityLabel={label}
       accessibilityState={{ selected: isFocused }}
-      style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
-      <Icon color={color} strong={isFocused} />
-      <View style={[styles.dot, { backgroundColor: isFocused ? theme.accent : 'transparent' }]} />
-    </Pressable>
-  );
-}
-
-function HomeTab({ isFocused, ...props }: TabTriggerSlotProps) {
-  const theme = useTheme();
-  const reveal = use(RevealContext);
-  return (
-    <Pressable
-      {...props}
-      // The bar opens scrolled so the logo sits in the middle (a focused tab after it then takes over).
-      onLayout={(e) => reveal(e.nativeEvent.layout.x, e.nativeEvent.layout.width)}
-      accessibilityRole="tab"
-      accessibilityLabel="Home"
-      accessibilityState={{ selected: isFocused }}
-      style={({ pressed }) => [styles.home, pressed && styles.homePressed]}>
-      <View style={[styles.homeRing, { backgroundColor: theme.card, borderColor: isFocused ? theme.accent : theme.border }]}>
-        <Logo size={52} />
-      </View>
+      style={({ pressed }) => [styles.tab, isFocused && { backgroundColor: theme.accent + '1A' }, pressed && styles.pressed]}>
+      <Icon color={color} strong={isFocused} size={24} />
+      <ThemedText style={[styles.label, { color }, isFocused && styles.labelOn]} numberOfLines={1}>
+        {label}
+      </ThemedText>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   slot: { height: '100%' },
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  background: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: StyleSheet.hairlineWidth },
-  row: {
-    flexGrow: 1,
+  bar: {
+    position: 'absolute',
+    left: Spacing.three,
+    right: Spacing.three,
+    height: BAR_HEIGHT,
+    maxWidth: 520,
+    alignSelf: 'center',
+    borderRadius: BAR_HEIGHT / 2,
+    overflow: 'hidden',
+    boxShadow: '0 8px 28px rgba(0,0,0,0.14), 0 1px 3px rgba(0,0,0,0.06)',
+  },
+  frost: {
+    borderRadius: BAR_HEIGHT / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    ...(Platform.OS === 'web' ? { backdropFilter: 'blur(24px) saturate(180%)' } : null),
+  },
+  row: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 5 },
+  tab: {
+    flex: 1,
+    height: BAR_HEIGHT - 10,
+    borderRadius: (BAR_HEIGHT - 10) / 2,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'flex-end',
-    paddingTop: LIFT,
-    paddingHorizontal: Spacing.two,
+    gap: 1,
   },
-  tab: { width: TAB_W, height: BottomTabInset - Spacing.one, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  dot: { width: 4, height: 4, borderRadius: 2 },
+  label: { fontSize: 10, lineHeight: 12, fontWeight: 500 },
+  labelOn: { fontWeight: 600 },
   pressed: { opacity: 0.6 },
-  home: { width: HOME_W, height: BottomTabInset - Spacing.one, alignItems: 'center', justifyContent: 'flex-start' },
-  homeRing: {
-    marginTop: -LIFT,
-    padding: 4,
-    borderRadius: 20,
-    borderWidth: 2,
-  },
-  homePressed: { transform: [{ scale: 0.94 }] },
 });
+

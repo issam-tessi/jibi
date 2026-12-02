@@ -6,19 +6,17 @@ import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, SectionTitle, Segmented } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { usernameFromEmail } from '@/hooks/use-app-users';
 import { useTheme } from '@/hooks/use-theme';
-import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/providers/auth-provider';
 import { usePreferences } from '@/providers/preferences-provider';
 import { usePrivacy } from '@/providers/privacy-provider';
 
 export default function SettingsScreen() {
-  const { session } = useAuth();
+  const { session, signOut } = useAuth();
   const { appearance, homeView, weekStart, setPreference, reset } = usePreferences();
 
   return (
-    <Screen>
+    <Screen title="Settings">
       <SectionTitle title="Appearance" />
       <Card style={styles.section}>
         <Setting label="Theme">
@@ -67,9 +65,9 @@ export default function SettingsScreen() {
       <SectionTitle title="Account" />
       <Card style={styles.section}>
         <ThemedText type="small" themeColor="textSecondary">
-          Signed in as <ThemedText type="smallBold">{usernameFromEmail(session?.user.email)}</ThemedText>
+          Signed in as <ThemedText type="smallBold">{session?.user.displayName}</ThemedText>
         </ThemedText>
-        <Button title="Sign out" variant="secondary" onPress={() => supabase.auth.signOut()} />
+        <Button title="Sign out" variant="secondary" onPress={signOut} />
       </Card>
 
       <Button title="Reset appearance & Home settings" variant="danger" onPress={reset} />

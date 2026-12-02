@@ -67,7 +67,7 @@ export function BurnChart({ report, formatValue, height = 190 }: { report: Panic
   return (
     <View style={styles.chart}>
       <View style={[styles.row, styles.legend]}>
-        <Legend dashed color={theme.textMuted} label={`Jibi thought · ${formatValue(recorded)}`} />
+        <Legend dashed color={theme.textMuted} label={`My GTA thought · ${formatValue(recorded)}`} />
         <Legend color={Fire.orange} label={`Reality · ${formatValue(actual)}`} />
       </View>
 

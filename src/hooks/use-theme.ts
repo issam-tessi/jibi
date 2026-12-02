@@ -15,7 +15,9 @@ export function useTheme(): Record<keyof typeof PanicColors, string> {
   const theme = scheme === 'dark' ? 'dark' : 'light';
 
   if (panic) return PanicColors;
-  return { ...Colors[theme], accent: CategoryPalette[theme][accent] ?? Colors[theme].accent };
+  // Slot 0 is the default: My GTA pink. Other slots let people pick a category color instead.
+  const picked = accent > 0 ? CategoryPalette[theme][accent] : undefined;
+  return { ...Colors[theme], accent: picked ?? Colors[theme].accent };
 }
 
 /** Resolves a category palette slot (1..8) to a color for the current mode; null slot -> "Other" gray. */

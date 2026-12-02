@@ -2,7 +2,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Pro
 
 import type { PrayerName, PrayerStatus, Tables } from '@/lib/database.types';
 import { addDays, today } from '@/lib/dates';
-import { supabase } from '@/lib/supabase';
+import { all, attempt, uid, write } from '@/lib/db/client';
 
 export type PrayerLog = Tables<'prayer_logs'>;
 
@@ -23,17 +23,19 @@ export function PrayerProvider({ children }: PropsWithChildren) {
   const [state, setState] = useState<PrayerState>({ logs: [], loading: true, error: null });
 
   const refresh = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('prayer_logs')
-      .select('*')
-      .gte('day', addDays(today(), -PRAYER_WINDOW_DAYS))
-      .order('day', { ascending: false })
-      .limit(1000);
-    setState({ logs: data ?? [], loading: false, error: error?.message ?? null });
+    try {
+      const logs = await all<PrayerLog>(
+        'select * from prayer_logs where user_id = ? and day >= ? order by day desc limit 1000',
+        uid(),
+        addDays(today(), -PRAYER_WINDOW_DAYS)
+      );
+      setState({ logs, loading: false, error: null });
+    } catch (e) {
+      setState((s) => ({ ...s, loading: false, error: e instanceof Error ? e.message : String(e) }));
+    }
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     refresh();
   }, [refresh]);
 
@@ -49,11 +51,22 @@ export function PrayerProvider({ children }: PropsWithChildren) {
             ...(status ? [{ id: `tmp-${day}-${prayer}`, user_id: '', day, prayer, status, logged_at: new Date().toISOString() }] : []),
           ],
         }));
-        const { error } = status
-          ? await supabase.from('prayer_logs').upsert({ day, prayer, status }, { onConflict: 'user_id,day,prayer' })
-          : await supabase.from('prayer_logs').delete().eq('day', day).eq('prayer', prayer);
+        const error = await attempt(() =>
+          write((db) =>
+            status
+              ? db.runAsync(
+                  `insert into prayer_logs (user_id, day, prayer, status) values (?, ?, ?, ?)
+                   on conflict (user_id, day, prayer) do update set status = excluded.status, logged_at = excluded.logged_at`,
+                  uid(),
+                  day,
+                  prayer,
+                  status
+                )
+              : db.runAsync('delete from prayer_logs where user_id = ? and day = ? and prayer = ?', uid(), day, prayer)
+          )
+        );
         await refresh();
-        return error?.message ?? null;
+        return error;
       },
     }),
     [refresh]
