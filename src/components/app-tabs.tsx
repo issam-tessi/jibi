@@ -1,10 +1,12 @@
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { router } from 'expo-router';
 import { Tabs, TabList, TabSlot, TabTrigger, type TabListProps, type TabTriggerSlotProps } from 'expo-router/ui';
 import { type ComponentType } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { HealthIcon, InsightsIcon, MoneyIcon, PrayerIcon, SettingsIcon } from '@/components/tab-icons';
+import { Logo } from '@/components/logo';
+import { HealthIcon, InsightsIcon, MoneyIcon, PrayerIcon } from '@/components/tab-icons';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -16,8 +18,9 @@ const BAR_HEIGHT = 62;
 const glass = isLiquidGlassAvailable();
 
 /**
- * Five tabs in a floating bar: Liquid Glass on iOS 26, a frosted capsule elsewhere.
- * Tabs navigate only; actions live on the screens.
+ * Four tabs around the My GTA logo in a floating bar: Liquid Glass on iOS 26, a frosted capsule elsewhere.
+ * The logo opens the quick menu (log a payment, a prayer, a smoke, a gym visit… or jump to a screen).
+ * Settings stays a tab route, reached from the quick menu, so it has no button in the bar.
  */
 export default function AppTabs() {
   return (
@@ -31,18 +34,33 @@ export default function AppTabs() {
           <TabTrigger name="insights" href="/insights" asChild>
             <Tab icon={InsightsIcon} label="Insights" />
           </TabTrigger>
+          <QuickButton />
           <TabTrigger name="prayer" href="/prayer" asChild>
             <Tab icon={PrayerIcon} label="Prayer" />
           </TabTrigger>
           <TabTrigger name="health" href="/health" asChild>
             <Tab icon={HealthIcon} label="Health" />
           </TabTrigger>
-          <TabTrigger name="settings" href="/settings" asChild>
-            <Tab icon={SettingsIcon} label="Settings" />
-          </TabTrigger>
+          <TabTrigger name="settings" href="/settings" style={styles.hidden} />
         </BottomBar>
       </TabList>
     </Tabs>
+  );
+}
+
+function QuickButton() {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={() => router.push('/quick')}
+      accessibilityRole="button"
+      accessibilityLabel="Quick add"
+      accessibilityHint="Log a payment, prayer, cigarette or gym visit, or open a screen"
+      style={({ pressed }) => [styles.quick, pressed && styles.quickPressed]}>
+      <View style={[styles.quickRing, { borderColor: theme.accent }]}>
+        <Logo size={42} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -123,5 +141,9 @@ const styles = StyleSheet.create({
   label: { fontSize: 10, lineHeight: 12, fontWeight: 500 },
   labelOn: { fontWeight: 600 },
   pressed: { opacity: 0.6 },
+  hidden: { display: 'none' },
+  quick: { width: 64, height: BAR_HEIGHT - 6, alignItems: 'center', justifyContent: 'center' },
+  quickRing: { padding: 2, borderRadius: 14, borderWidth: 2 },
+  quickPressed: { transform: [{ scale: 0.92 }] },
 });
 
