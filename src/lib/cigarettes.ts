@@ -25,8 +25,25 @@ export const BRANDS: Brand[] = [
 
 const FALLBACK: BrandStyle = { body: '#8a8a8a', top: '#ffffff', ink: '#ffffff', motif: 'crest' };
 
+/** Brands typed in by hand are stored as `custom:<name>`. */
+const CUSTOM = 'custom:';
+export const customBrandId = (name: string) => `${CUSTOM}${name.trim()}`;
+
 export function brandById(id: string): Brand {
-  return BRANDS.find((b) => b.id === id) ?? { id, name: id, style: FALLBACK };
+  const known = BRANDS.find((b) => b.id === id);
+  if (known) return known;
+  return { id, name: id.startsWith(CUSTOM) ? id.slice(CUSTOM.length) : id, style: FALLBACK };
+}
+
+/** The built-in brands plus any other brand that appears in `ids` (e.g. typed-in brands you've bought). */
+export function allBrands(ids: Iterable<string>): Brand[] {
+  const extra = [...new Set(ids)].filter((id) => !BRANDS.some((b) => b.id === id)).map(brandById);
+  return [...BRANDS, ...extra];
+}
+
+/** Price of a whole pack, worked out from what was paid per cigarette (works for loose purchases too). */
+export function perPackPrice(p: { price_cents: number | null; cigarettes: number }) {
+  return p.price_cents ? Math.round((p.price_cents / p.cigarettes) * CIGS_PER_PACK) : null;
 }
 
 /** The category that "buying cigarettes" payments go into: 🚬 icon or a cigarette-ish name. */

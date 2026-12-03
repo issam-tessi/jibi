@@ -8,7 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Card, SectionTitle } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { BRANDS, CIGS_PER_PACK, brandById, isCigaretteCategory } from '@/lib/cigarettes';
+import { CIGS_PER_PACK, allBrands, brandById, isCigaretteCategory, perPackPrice } from '@/lib/cigarettes';
 import { addDays, formatDay, monthRange, toISODate, today } from '@/lib/dates';
 import { useMoneyFormat } from '@/providers/privacy-provider';
 import { useCigarettes, type CigPack, type CigSmoke } from '@/providers/cigarette-provider';
@@ -30,7 +30,7 @@ export function PacksModule() {
       : createCategory('Cigarettes', '🚬');
   const smokeOne = (brand?: string) => router.push({ pathname: '/smoke', params: brand ? { brand } : {} });
 
-  const owned = BRANDS.filter((b) => (stock[b.id] ?? 0) > 0);
+  const owned = allBrands(Object.keys(stock)).filter((b) => (stock[b.id] ?? 0) > 0);
   const total = Object.values(stock).reduce((s, n) => s + Math.max(0, n), 0);
 
   return (
@@ -53,7 +53,7 @@ export function PacksModule() {
           accessibilityRole="button"
           style={({ pressed }) => [styles.action, { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.7 : 1 }]}>
           <ThemedText style={styles.actionIcon}>🛒</ThemedText>
-          <ThemedText type="smallBold">{cigCategory ? 'Buy a pack' : 'Set up 🚬 category'}</ThemedText>
+          <ThemedText type="smallBold">{cigCategory ? 'Buy cigarettes' : 'Set up 🚬 category'}</ThemedText>
         </Pressable>
       </View>
 
@@ -224,7 +224,7 @@ function PriceBook({ packs, fmt }: { packs: CigPack[]; fmt: (v: number) => strin
     if (!p.price_cents) continue;
     const place = p.place || 'Somewhere';
     const places = book.get(p.brand) ?? new Map();
-    if (!places.has(place)) places.set(place, { perPack: Math.round(p.price_cents / p.packs), on: p.bought_on });
+    if (!places.has(place)) places.set(place, { perPack: perPackPrice(p)!, on: p.bought_on });
     book.set(p.brand, places);
   }
   if (!book.size) return null;

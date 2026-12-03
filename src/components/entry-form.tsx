@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { CategoryPicker } from '@/components/category-picker';
-import { CigPurchaseFields, type CigPurchase } from '@/components/cig-purchase';
+import { CigPurchaseFields, purchasedCigarettes, type CigPurchase } from '@/components/cig-purchase';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Input, Segmented } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -50,7 +50,13 @@ export function EntryForm({ initial, lockType, submitLabel, onSubmit, footer }: 
 
   // Buying cigarettes: record which packs, so the Packs tab can count them.
   const { packs } = useCigarettes();
-  const [cigs, setCigs] = useState<CigPurchase>({ brand: packs[0]?.brand ?? BRANDS[0].id, packs: 1, place: packs[0]?.place ?? '' });
+  const [cigs, setCigs] = useState<CigPurchase>({
+    brand: packs[0]?.brand ?? BRANDS[0].id,
+    mode: 'packs',
+    packs: 1,
+    loose: 1,
+    place: packs[0]?.place ?? '',
+  });
   const [suggested, setSuggested] = useState<string | null>(null);
   const buyingCigs = !lockType && type === 'expense' && isCigaretteCategory(categories.find((c) => c.id === categoryId));
   function suggestAmount(minor: number) {
@@ -73,7 +79,10 @@ export function EntryForm({ initial, lockType, submitLabel, onSubmit, footer }: 
 
     setSaving(true);
     setError(null);
-    const err = await onSubmit({ type, minor, categoryId, pot, toPot, note, date, cigarettes: buyingCigs ? cigs : undefined });
+    const cigarettes = buyingCigs
+      ? { brand: cigs.brand, packs: cigs.mode === 'loose' ? 1 : cigs.packs, cigarettes: purchasedCigarettes(cigs), place: cigs.place }
+      : undefined;
+    const err = await onSubmit({ type, minor, categoryId, pot, toPot, note, date, cigarettes });
     setSaving(false);
     if (err) setError(err);
   }

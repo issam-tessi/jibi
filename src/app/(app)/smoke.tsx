@@ -9,7 +9,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Chip, Input } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { BRANDS, brandById, isCigaretteCategory } from '@/lib/cigarettes';
+import { BRANDS, allBrands, brandById, isCigaretteCategory } from '@/lib/cigarettes';
 import { useCigarettes } from '@/providers/cigarette-provider';
 import { useFinance } from '@/providers/finance-provider';
 
@@ -20,7 +20,7 @@ export default function SmokeScreen() {
   const params = useLocalSearchParams<{ brand?: string }>();
   const { stock, smoke } = useCigarettes();
   const { categories } = useFinance();
-  const owned = BRANDS.filter((b) => (stock[b.id] ?? 0) > 0);
+  const owned = allBrands(Object.keys(stock)).filter((b) => (stock[b.id] ?? 0) > 0);
   const [brand, setBrand] = useState(params.brand ?? owned[0]?.id ?? BRANDS[0].id);
   const [note, setNote] = useState('');
   const [moods, setMoods] = useState<string[]>([]);
