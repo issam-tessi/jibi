@@ -13,14 +13,14 @@ import { usePrayers, type PrayerLog } from '@/providers/prayer-provider';
 
 const GRID_DAYS = 30;
 
-const STATUSES: { value: PrayerStatus; icon: string; label: string }[] = [
+export const STATUSES: { value: PrayerStatus; icon: string; label: string }[] = [
   { value: 'jamaah', icon: '🕌', label: 'Mosque' },
   { value: 'ontime', icon: '✓', label: 'On time' },
   { value: 'late', icon: '⏰', label: 'Late' },
   { value: 'missed', icon: '✕', label: 'Missed' },
 ];
 
-function useStatusColors() {
+export function useStatusColors() {
   const theme = useTheme();
   return { jamaah: '#6d5dfc', ontime: theme.income, late: '#d99a00', missed: theme.expense } as Record<PrayerStatus, string>;
 }

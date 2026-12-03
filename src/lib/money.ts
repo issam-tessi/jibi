@@ -4,10 +4,26 @@
 export const DEFAULT_CURRENCY = 'TND';
 const LOCALE = 'fr-TN';
 
+// Intl.NumberFormat is expensive to build and formatMoney runs for every row on every render: cache per key.
+const formatters = new Map<string, Intl.NumberFormat>();
+function formatter(currency: string, fractionDigits?: number) {
+  const key = `${currency}:${fractionDigits ?? ''}`;
+  let f = formatters.get(key);
+  if (!f) {
+    f = new Intl.NumberFormat(
+      LOCALE,
+      fractionDigits === undefined
+        ? { style: 'currency', currency }
+        : { style: 'currency', currency, minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }
+    );
+    formatters.set(key, f);
+  }
+  return f;
+}
+
 /** Number of decimal places the currency uses (TND -> 3, EUR -> 2). */
 export function minorDigits(currency: string) {
-  return new Intl.NumberFormat(LOCALE, { style: 'currency', currency }).resolvedOptions()
-    .maximumFractionDigits ?? 2;
+  return formatter(currency).resolvedOptions().maximumFractionDigits ?? 2;
 }
 
 /** e.g. 1234500 millimes -> "1 234,500 DT"; whole amounts drop the decimals -> "1 234 DT". */
@@ -15,12 +31,11 @@ export function formatMoney(minor: number, currency = DEFAULT_CURRENCY) {
   const digits = minorDigits(currency);
   const factor = 10 ** digits;
   const whole = minor % factor === 0;
-  return new Intl.NumberFormat(LOCALE, {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: whole ? 0 : digits,
-    maximumFractionDigits: digits,
-  }).format(minor / factor);
+  // fr-TN groups thousands with a narrow no-break space (U+202F), which several fonts draw with zero width
+  // ("1500 DT" next to "1 500 DT"). Use a regular no-break space so grouping always shows.
+  return formatter(currency, whole ? 0 : digits)
+    .format(minor / factor)
+    .replace(/ /g, ' ');
 }
 
 /** Parses user input like "12", "12.5", "12,750" into positive minor units. Returns null if invalid. */

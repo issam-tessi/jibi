@@ -8,6 +8,7 @@ import { Button, Card, SectionTitle, Segmented } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { usernameFromEmail } from '@/hooks/use-app-users';
 import { useTheme } from '@/hooks/use-theme';
+import { confirmAction } from '@/lib/confirm';
 import { useAuth } from '@/providers/auth-provider';
 import { usePreferences } from '@/providers/preferences-provider';
 import { usePrivacy } from '@/providers/privacy-provider';
@@ -68,10 +69,24 @@ export default function SettingsScreen() {
         <ThemedText type="small" themeColor="textSecondary">
           Signed in as <ThemedText type="smallBold">{usernameFromEmail(session?.user.email)}</ThemedText>
         </ThemedText>
-        <Button title="Sign out" variant="secondary" onPress={signOut} />
+        <Button
+          title="Sign out"
+          variant="secondary"
+          onPress={async () => {
+            if (await confirmAction('Sign out?', 'Your data stays on this device. You’ll need your password to come back.', 'Sign out', false))
+              signOut();
+          }}
+        />
       </Card>
 
-      <Button title="Reset appearance & Home settings" variant="danger" onPress={reset} />
+      <Button
+        title="Reset appearance & Home settings"
+        variant="danger"
+        onPress={async () => {
+          if (await confirmAction('Reset settings?', 'Theme, Home view, week start, gym goal and prayer city go back to their defaults. Your entries are not touched.', 'Reset'))
+            reset();
+        }}
+      />
     </Screen>
   );
 }

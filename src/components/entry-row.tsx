@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useCategoryColor, useTheme } from '@/hooks/use-theme';
-import { formatMoney } from '@/lib/money';
+import { useMoneyFormat } from '@/providers/privacy-provider';
 import { potIcon, potLabel, transferIcon, transferTitle } from '@/lib/pots';
 import { useFinance, type Entry } from '@/providers/finance-provider';
 
@@ -39,6 +39,7 @@ export function useEntryPresentation() {
 export function EntryRow({ entry, onPress }: { entry: Entry; onPress?: () => void }) {
   const theme = useTheme();
   const { balances } = useFinance();
+  const fmt = useMoneyFormat(balances.currency);
   const present = useEntryPresentation()(entry);
   const amount = Math.abs(entry.amount_cents);
   const sign = entry.kind === 'income' ? '+' : entry.kind === 'expense' ? '−' : '';
@@ -63,7 +64,7 @@ export function EntryRow({ entry, onPress }: { entry: Entry; onPress?: () => voi
       </View>
       <ThemedText type="smallBold" style={[styles.amount, { color: amountColor }]}>
         {sign}
-        {formatMoney(amount, balances.currency)}
+        {fmt(amount)}
       </ThemedText>
     </Pressable>
   );

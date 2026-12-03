@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 
 import { usernameFromEmail } from '@/hooks/use-app-users';
 import { biometricAvailable, enrollBiometric, forgetBiometric, verifyBiometric } from '@/lib/biometric';
+import { formatMoney } from '@/lib/money';
 import { useAuth } from '@/providers/auth-provider';
 
 const RELOCK_AFTER_MS = 5 * 60 * 1000;
@@ -34,7 +35,8 @@ export function PrivacyProvider({ children }: PropsWithChildren) {
   const settingKey = `jibi.lock.enabled.${userId}`;
 
   const [enabled, setEnabled] = useState(false);
-  const [locked, setLocked] = useState(false);
+  // Start hidden until the saved setting is read, so balances never flash on screen before the lock applies.
+  const [locked, setLocked] = useState(true);
   const [available, setAvailable] = useState(false);
   const [unlockedAt, setUnlockedAt] = useState(0);
 
@@ -113,3 +115,9 @@ export function usePrivacy() {
 
 /** Placeholder shown instead of an amount while locked. */
 export const MASKED = '•••••';
+
+/** Money formatter that respects the privacy lock: every amount becomes "••••• DT" while balances are hidden. */
+export function useMoneyFormat(currency: string) {
+  const { locked } = usePrivacy();
+  return (minor: number) => (locked ? `${MASKED} DT` : formatMoney(minor, currency));
+}
