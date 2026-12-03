@@ -358,6 +358,33 @@ export const db = {
       await database.runAsync("UPDATE meta SET v = 0 WHERE k = 'replaying'");
     });
   },
+  /** Number of rows in a table (for checks like "does this profile already hold data?"). */
+  async count(table: string) {
+    const row = await active().getFirstAsync<{ n: number }>(`SELECT count(*) AS n FROM ${ident(table)}`);
+    return row?.n ?? 0;
+  },
+  /**
+   * Replaces the contents of `tables` (given in foreign-key order) in ONE transaction, outside the undo history:
+   * either every table is swapped or nothing changes.
+   */
+  async replaceAll(tables: readonly string[], data: Record<string, Record<string, unknown>[]>) {
+    const database = active();
+    await database.withTransactionAsync(async () => {
+      await database.runAsync("UPDATE meta SET v = 1 WHERE k = 'replaying'");
+      for (const table of [...tables].reverse()) await database.runAsync(`DELETE FROM ${ident(table)}`);
+      await database.runAsync('DELETE FROM history');
+      for (const table of tables) {
+        for (const row of data[table] ?? []) {
+          const cols = Object.keys(row);
+          await database.runAsync(
+            `INSERT INTO ${ident(table)} (${cols.map(ident).join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
+            cols.map((c) => encode(row[c]))
+          );
+        }
+      }
+      await database.runAsync("UPDATE meta SET v = 0 WHERE k = 'replaying'");
+    });
+  },
   async exec(sql: string) {
     await active().execAsync(sql);
   },

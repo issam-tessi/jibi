@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Platform, StyleSheet, View } from 'react-native';
 
 import { CategoryPicker } from '@/components/category-picker';
@@ -10,13 +10,35 @@ import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { formatDay } from '@/lib/dates';
-import { formatMoney } from '@/lib/money';
-import { useFinance, type Entry } from '@/providers/finance-provider';
+import { db } from '@/lib/db';
+import { useFinance, type Entry, type EntryRow } from '@/providers/finance-provider';
+import { useMoneyFormat } from '@/providers/privacy-provider';
 
 export default function EditEntryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { activity, unsorted } = useFinance();
-  const entry = activity.find((e) => e.id === id) ?? unsorted.find((e) => e.id === id);
+  const { activity, unsorted, withCategories } = useFinance();
+  const cached = activity.find((e) => e.id === id) ?? unsorted.find((e) => e.id === id);
+  // Older entries (opened from Day/Week/Month or Insights) aren't in the recent list: load them by id.
+  const [fetched, setFetched] = useState<{ id: string; row: EntryRow | null } | null>(null);
+
+  useEffect(() => {
+    if (cached || !id) return;
+    let live = true;
+    db.from('entries')
+      .select('*')
+      .eq('id', id)
+      .limit(1)
+      .then(({ data }) => {
+        if (live) setFetched({ id, row: data?.[0] ?? null });
+      });
+    return () => {
+      live = false;
+    };
+  }, [cached, id]);
+
+  const entry = cached ?? (fetched?.id === id && fetched.row ? withCategories([fetched.row])[0] : undefined);
+
+  if (!entry && !cached && fetched?.id !== id) return <Sheet title="Entry">{null}</Sheet>;
 
   if (!entry) {
     return (
@@ -33,6 +55,7 @@ export default function EditEntryScreen() {
 function QuickSort({ entry }: { entry: Entry }) {
   const { categories, balances, categorize } = useFinance();
   const present = useEntryPresentation()(entry);
+  const fmt = useMoneyFormat(balances.currency);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,7 +65,7 @@ function QuickSort({ entry }: { entry: Entry }) {
     <Sheet title="Sort payment">
       <View style={styles.summary}>
         <ThemedText style={styles.icon}>{present.icon}</ThemedText>
-        <ThemedText style={styles.amount}>−{formatMoney(-entry.amount_cents, balances.currency)}</ThemedText>
+        <ThemedText style={styles.amount}>−{fmt(-entry.amount_cents)}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           {formatDay(entry.occurred_on)}
           {entry.note ? ` · ${entry.note}` : ''}

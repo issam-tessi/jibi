@@ -24,6 +24,8 @@ export function BalanceCard() {
   const fmt = (minor: number) =>
     locked ? `${MASKED} DT` : loading ? '—' : formatMoney(minor, balances.currency);
   const spendable = balances.card + balances.cash;
+  // `locked` is also true for a moment while the setting loads; only offer unlocking when the lock is really on.
+  const canUnlock = enabled && locked;
 
   async function tryUnlock() {
     setFailed(false);
@@ -32,10 +34,10 @@ export function BalanceCard() {
 
   return (
     <Pressable
-      onPress={locked ? tryUnlock : undefined}
-      disabled={!locked}
-      accessibilityRole={locked ? 'button' : undefined}
-      accessibilityLabel={locked ? 'Balances hidden. Unlock with Face ID' : undefined}
+      onPress={canUnlock ? tryUnlock : undefined}
+      disabled={!canUnlock}
+      accessibilityRole={canUnlock ? 'button' : undefined}
+      accessibilityLabel={canUnlock ? 'Balances hidden. Unlock with Face ID' : undefined}
       style={[styles.card, { backgroundColor: theme.hero }]}>
       {panic.active && <FireField embers={14} smoke={4} seed={2} />}
       {!panic.active && (
@@ -53,7 +55,7 @@ export function BalanceCard() {
               : 'Balance'}
           </ThemedText>
           <ThemedText
-            style={[styles.amount, { color: theme.heroText }, locked && styles.masked]}
+            style={[styles.amount, heroSize(fmt(spendable)), { color: theme.heroText }, locked && styles.masked]}
             numberOfLines={1}
             adjustsFontSizeToFit
             accessibilityLabel={locked ? 'Balance hidden' : `Balance ${fmt(spendable)}`}>
@@ -86,7 +88,7 @@ export function BalanceCard() {
             <ThemedText style={styles.potIcon}>{p.icon}</ThemedText>
             <ThemedText
               type="smallBold"
-              style={[styles.potAmount, { color: theme.heroText }]}
+              style={[styles.potAmount, potSize(fmt(balances[p.value])), { color: theme.heroText }]}
               numberOfLines={1}
               adjustsFontSizeToFit>
               {fmt(balances[p.value])}
@@ -95,7 +97,7 @@ export function BalanceCard() {
         ))}
       </View>
 
-      {locked && (
+      {canUnlock && (
         <ThemedText style={[styles.hint, { color: theme.heroTextSecondary }]}>
           {failed
             ? 'Face ID didn’t work — tap to try again, or sign out and back in with your password to reset the lock'
@@ -104,6 +106,22 @@ export function BalanceCard() {
       )}
     </Pressable>
   );
+}
+
+// adjustsFontSizeToFit only works on iOS/Android; step the size down by length so long amounts fit everywhere.
+function heroSize(text: string) {
+  const n = text.length;
+  if (n <= 9) return null;
+  if (n <= 11) return { fontSize: 34, lineHeight: 42 };
+  if (n <= 13) return { fontSize: 28, lineHeight: 36 };
+  return { fontSize: 24, lineHeight: 32 };
+}
+
+function potSize(text: string) {
+  const n = text.length;
+  if (n <= 8) return null;
+  if (n <= 10) return { fontSize: 12, lineHeight: 18 };
+  return { fontSize: 10, lineHeight: 14, letterSpacing: -0.2 };
 }
 
 const styles = StyleSheet.create({

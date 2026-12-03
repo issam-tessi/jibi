@@ -10,7 +10,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useCategoryColor, useTheme } from '@/hooks/use-theme';
 import type { AccountKind, Database } from '@/lib/database.types';
 import { formatDay, monthRange, toISODate, today } from '@/lib/dates';
-import { formatMoney } from '@/lib/money';
+import { useMoneyFormat } from '@/providers/privacy-provider';
 import { POTS, potIcon, potLabel, transferIcon, transferTitle } from '@/lib/pots';
 import { db } from '@/lib/db';
 import { useFinance } from '@/providers/finance-provider';
@@ -26,7 +26,7 @@ export function MoneyFlows({ year, month, monthRows }: { year: number; month: nu
   const palette = CategoryPalette[scheme === 'dark' ? 'dark' : 'light'];
   const { balances, activity, categories } = useFinance();
   const colorFor = useCategoryColor();
-  const fmt = (v: number) => formatMoney(v, balances.currency);
+  const fmt = useMoneyFormat(balances.currency);
   const [legs, setLegs] = useState<Leg[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const { from, to } = monthRange(year, month);

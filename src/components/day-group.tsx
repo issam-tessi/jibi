@@ -7,7 +7,7 @@ import { Card } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDay } from '@/lib/dates';
-import { formatMoney } from '@/lib/money';
+import { useMoneyFormat } from '@/providers/privacy-provider';
 import { useFinance, type Entry } from '@/providers/finance-provider';
 
 const PREVIEW = 3;
@@ -32,7 +32,7 @@ export function DayGroup({
   const theme = useTheme();
   const { balances } = useFinance();
   const [mode, setMode] = useState<Mode>(startExpanded ? 'all' : 'preview');
-  const fmt = (v: number) => formatMoney(v, balances.currency);
+  const fmt = useMoneyFormat(balances.currency);
 
   const spent = entries.filter((e) => e.kind === 'expense').reduce((s, e) => s - e.amount_cents, 0);
   const added = entries.filter((e) => e.kind === 'income').reduce((s, e) => s + e.amount_cents, 0);

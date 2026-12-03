@@ -10,7 +10,7 @@ export type Category = Tables<'categories'>;
 export type Pot = AccountKind;
 export type EntryType = Tables<'transactions'>['kind'];
 
-type EntryRow = Database['public']['Views']['entries']['Row'];
+export type EntryRow = Database['public']['Views']['entries']['Row'];
 
 /**
  * One logical entry. For transfers, `amount_cents` is the outgoing (negative) leg,

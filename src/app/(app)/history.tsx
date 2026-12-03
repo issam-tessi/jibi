@@ -3,18 +3,30 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Card } from '@/components/ui';
+import { Button, Card } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDay, toISODate } from '@/lib/dates';
 import type { HistoryAction } from '@/lib/history';
 import { useFinance } from '@/providers/finance-provider';
+import { usePrivacy } from '@/providers/privacy-provider';
 
 export default function HistoryScreen() {
   const { history, undo, redo } = useFinance();
+  const { locked, unlock } = usePrivacy();
   const theme = useTheme();
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Action labels include amounts, so the whole list stays behind the privacy lock.
+  if (locked) {
+    return (
+      <Sheet title="History">
+        <ThemedText themeColor="textSecondary">Amounts are hidden. Unlock to see your history.</ThemedText>
+        <Button title="Show with Face ID" onPress={unlock} />
+      </Sheet>
+    );
+  }
 
   async function run(action: HistoryAction) {
     setBusy(action.groupId);

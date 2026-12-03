@@ -12,7 +12,7 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useCategoryColor, useTheme } from '@/hooks/use-theme';
 import type { Database } from '@/lib/database.types';
 import { formatDay, formatMonth, monthRange, toISODate, today } from '@/lib/dates';
-import { formatMoney } from '@/lib/money';
+import { useMoneyFormat } from '@/providers/privacy-provider';
 import { db } from '@/lib/db';
 import { useFinance } from '@/providers/finance-provider';
 
@@ -27,7 +27,7 @@ export default function InsightsScreen() {
   const theme = useTheme();
   const colorFor = useCategoryColor();
   const { categories, balances, activity, withCategories } = useFinance();
-  const fmt = (minor: number) => formatMoney(minor, balances.currency);
+  const fmt = useMoneyFormat(balances.currency);
 
   const now = new Date();
   const thisMonth: Month = { year: now.getFullYear(), month: now.getMonth() };

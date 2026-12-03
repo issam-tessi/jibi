@@ -10,7 +10,7 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { BRANDS, CIGS_PER_PACK, brandById, isCigaretteCategory } from '@/lib/cigarettes';
 import { addDays, formatDay, monthRange, toISODate, today } from '@/lib/dates';
-import { formatMoney } from '@/lib/money';
+import { useMoneyFormat } from '@/providers/privacy-provider';
 import { useCigarettes, type CigPack, type CigSmoke } from '@/providers/cigarette-provider';
 import { useFinance } from '@/providers/finance-provider';
 
@@ -22,7 +22,7 @@ export function PacksModule() {
   const { stock, packs, smokes, error } = useCigarettes();
   const { categories, balances, createCategory } = useFinance();
   const cigCategory = categories.find(isCigaretteCategory);
-  const fmt = (v: number) => formatMoney(v, balances.currency);
+  const fmt = useMoneyFormat(balances.currency);
 
   const buyPack = () =>
     cigCategory

@@ -8,6 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Chip, Input } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { confirmAction } from '@/lib/confirm';
 import { toISODate, today } from '@/lib/dates';
 import { EXERCISES, WORKOUT_TYPES } from '@/lib/workouts';
 import { useGym } from '@/providers/gym-provider';
@@ -90,7 +91,8 @@ export default function WorkoutScreen() {
     router.back();
   }
 
-  function discard() {
+  async function discard() {
+    if (!(await confirmAction('Discard this workout?', 'The exercises and sets you entered will be lost.', 'Discard'))) return;
     AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
     setDraft(emptyDraft());
   }
