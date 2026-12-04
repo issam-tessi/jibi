@@ -7,6 +7,7 @@ export type AccountKind = 'card' | 'cash' | 'savings';
 export type TransactionKind = 'income' | 'expense' | 'transfer';
 export type PrayerName = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 export type PrayerStatus = 'jamaah' | 'ontime' | 'late' | 'missed';
+export type BillRepeat = 'monthly' | 'once';
 
 export type Database = {
   public: {
@@ -63,6 +64,8 @@ export type Database = {
           occurred_on: string;
           note: string | null;
           created_at: string;
+          /** The planned bill this payment settles (on-device only). */
+          bill_id?: string | null;
         };
         Insert: {
           id?: string;
@@ -75,6 +78,7 @@ export type Database = {
           occurred_on?: string;
           note?: string | null;
           created_at?: string;
+          bill_id?: string | null;
         };
         Update: Partial<Database['public']['Tables']['transactions']['Insert']>;
         Relationships: [
@@ -158,6 +162,36 @@ export type Database = {
           created_at?: string;
         };
         Update: Partial<Database['public']['Tables']['gym_visits']['Insert']>;
+        Relationships: [];
+      };
+      // On-device only: payments planned for the month (rent, internet...). amount_cents is positive.
+      bills: {
+        Row: {
+          id: string;
+          name: string;
+          amount_cents: number;
+          due_day: number;
+          pot: 'card' | 'cash';
+          category_id: string | null;
+          repeat: BillRepeat;
+          /** 'YYYY-MM' for one-off bills. */
+          once_month: string | null;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          amount_cents: number;
+          due_day: number;
+          pot?: 'card' | 'cash';
+          category_id?: string | null;
+          repeat?: BillRepeat;
+          once_month?: string | null;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['bills']['Insert']>;
         Relationships: [];
       };
       prayer_logs: {

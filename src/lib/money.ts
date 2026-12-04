@@ -52,3 +52,17 @@ export function parseAmount(input: string, currency = DEFAULT_CURRENCY): number 
 export function amountPlaceholder(currency = DEFAULT_CURRENCY) {
   return `0,${'0'.repeat(minorDigits(currency))}`;
 }
+
+/** Minor units back to editable text, e.g. 12500 millimes -> "12,5"; 12000 -> "12". */
+export function toAmountInput(minor: number, currency = DEFAULT_CURRENCY) {
+  const digits = minorDigits(currency);
+  const whole = Math.floor(minor / 10 ** digits);
+  const fraction = String(minor % 10 ** digits).padStart(digits, '0').replace(/0+$/, '');
+  return fraction ? `${whole},${fraction}` : String(whole);
+}
+
+/** Rounds down to whole units of the currency (e.g. 51928 millimes -> 51000), for "per day" style figures. */
+export function wholeUnits(minor: number, currency = DEFAULT_CURRENCY) {
+  const unit = 10 ** minorDigits(currency);
+  return Math.floor(minor / unit) * unit;
+}

@@ -18,6 +18,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useCigarettes } from '@/providers/cigarette-provider';
 import { useFinance } from '@/providers/finance-provider';
 import { useGym } from '@/providers/gym-provider';
+import { usePlan } from '@/providers/plan-provider';
 import { usePrayers } from '@/providers/prayer-provider';
 import { useWorkouts } from '@/providers/workout-provider';
 
@@ -42,12 +43,13 @@ export function Screen({
   const gym = useGym();
   const prayers = usePrayers();
   const workouts = useWorkouts();
+  const plan = usePlan();
   const [refreshing, setRefreshing] = useState(false);
 
   async function reload() {
     setRefreshing(true);
     try {
-      await Promise.all([finance.refresh(), cigarettes.refresh(), gym.refresh(), prayers.refresh(), workouts.refresh()]);
+      await Promise.all([finance.refresh(), cigarettes.refresh(), gym.refresh(), prayers.refresh(), workouts.refresh(), plan.refresh()]);
     } finally {
       setRefreshing(false);
     }

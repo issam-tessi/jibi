@@ -9,7 +9,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { BRANDS, isCigaretteCategory } from '@/lib/cigarettes';
 import { formatDay, shiftDay, today } from '@/lib/dates';
-import { amountPlaceholder, formatMoney, minorDigits, parseAmount } from '@/lib/money';
+import { amountPlaceholder, formatMoney, parseAmount, toAmountInput } from '@/lib/money';
 import { POTS } from '@/lib/pots';
 import { useCigarettes } from '@/providers/cigarette-provider';
 import { useFinance, type EntryDraft, type EntryType, type Pot } from '@/providers/finance-provider';
@@ -39,7 +39,7 @@ export function EntryForm({ initial, lockType, submitLabel, onSubmit, footer }: 
   const currency = balances.currency;
 
   const [type, setType] = useState(initial.type);
-  const [amount, setAmount] = useState(initial.minor ? toInput(initial.minor, currency) : '');
+  const [amount, setAmount] = useState(initial.minor ? toAmountInput(initial.minor, currency) : '');
   const [categoryId, setCategoryId] = useState(initial.categoryId);
   const [pot, setPot] = useState(initial.pot);
   const [toPot, setToPot] = useState(initial.toPot);
@@ -62,7 +62,7 @@ export function EntryForm({ initial, lockType, submitLabel, onSubmit, footer }: 
   function suggestAmount(minor: number) {
     // Only overwrite an empty amount or one we filled in ourselves.
     if (amount && amount !== suggested) return;
-    const text = toInput(minor, currency);
+    const text = toAmountInput(minor, currency);
     setAmount(text);
     setSuggested(text);
   }
@@ -232,14 +232,6 @@ function DateStepper({ value, onChange }: { value: string; onChange: (date: stri
       </Pressable>
     </View>
   );
-}
-
-/** Minor units -> editable text, e.g. 12500 millimes -> "12,5". */
-function toInput(minor: number, currency: string) {
-  const digits = minorDigits(currency);
-  const whole = Math.floor(minor / 10 ** digits);
-  const fraction = String(minor % 10 ** digits).padStart(digits, '0').replace(/0+$/, '');
-  return fraction ? `${whole},${fraction}` : String(whole);
 }
 
 const styles = StyleSheet.create({

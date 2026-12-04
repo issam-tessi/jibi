@@ -1,10 +1,11 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { BarChart, type Bar } from '@/components/bar-chart';
 import { EntryRow } from '@/components/entry-row';
 import { MoneyFlows } from '@/components/money-flows';
+import { PlanView } from '@/components/plan-view';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Card, Segmented } from '@/components/ui';
@@ -17,7 +18,7 @@ import { db } from '@/lib/db';
 import { useFinance } from '@/providers/finance-provider';
 
 type ViewRow = Database['public']['Views']['entries']['Row'];
-type Mode = 'days' | 'months' | 'flows';
+type Mode = 'plan' | 'days' | 'months' | 'flows';
 type Month = { year: number; month: number };
 type Slice = { key: string; name: string; icon: string; color: string; value: number };
 
@@ -31,7 +32,14 @@ export default function InsightsScreen() {
 
   const now = new Date();
   const thisMonth: Month = { year: now.getFullYear(), month: now.getMonth() };
-  const [mode, setMode] = useState<Mode>('days');
+  const params = useLocalSearchParams<{ view?: string; at?: string }>();
+  const [mode, setMode] = useState<Mode>(params.view === 'plan' ? 'plan' : 'days');
+  // A link to ?view=plan&at=<time> (Money's plan card, the quick menu) opens Plan even if Insights is already open.
+  const [linkSeen, setLinkSeen] = useState(params.at);
+  if (params.at !== linkSeen) {
+    setLinkSeen(params.at);
+    if (params.view === 'plan') setMode('plan');
+  }
   const [cursor, setCursor] = useState<Month>(thisMonth);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -168,20 +176,34 @@ export default function InsightsScreen() {
     setSelectedDay(null);
   }
 
+  const modes = (
+    <Segmented
+      options={[
+        { value: 'plan', label: 'Plan' },
+        { value: 'days', label: 'Days' },
+        { value: 'months', label: 'Months' },
+        { value: 'flows', label: 'Flows' },
+      ]}
+      value={mode}
+      onChange={(m) => {
+        setMode(m);
+        setHovered(null);
+      }}
+    />
+  );
+
+  if (mode === 'plan') {
+    return (
+      <Screen title="Insights">
+        {modes}
+        <PlanView />
+      </Screen>
+    );
+  }
+
   return (
     <Screen title="Insights">
-      <Segmented
-        options={[
-          { value: 'days', label: 'Days' },
-          { value: 'months', label: 'Months' },
-          { value: 'flows', label: 'Flows' },
-        ]}
-        value={mode}
-        onChange={(m) => {
-          setMode(m);
-          setHovered(null);
-        }}
-      />
+      {modes}
 
       {mode !== 'months' && (
         <View style={styles.monthRow}>
