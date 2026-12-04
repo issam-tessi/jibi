@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { BurningCigarette } from '@/components/burning-cigarette';
@@ -25,16 +25,39 @@ export default function SmokeScreen() {
   const [note, setNote] = useState('');
   const [moods, setMoods] = useState<string[]>([]);
   const [phase, setPhase] = useState<'ready' | 'burning' | 'done'>('ready');
+  const [saving, setSaving] = useState(false);
+  const [round, setRound] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const busy = useRef(false);
   const left = stock[brand] ?? 0;
   const name = brandById(brand).name;
 
   async function light() {
+    // One tap = one cigarette, even if the network is slow and the button gets tapped again.
+    if (busy.current) return;
+    busy.current = true;
     setError(null);
-    const err = await smoke(brand, [...moods, note.trim()].filter(Boolean).join(' · '));
-    if (err) return setError(err);
+    // Start burning right away; the save runs alongside the animation.
     setPhase('burning');
+    setSaving(true);
+    const err = await smoke(brand, [...moods, note.trim()].filter(Boolean).join(' · '));
+    setSaving(false);
+    busy.current = false;
+    if (err) {
+      setError(err);
+      setPhase('ready');
+      setRound((r) => r + 1);
+    }
   }
+
+  // Back to the picker for the next one, staying on this screen.
+  const another = () => {
+    setMoods([]);
+    setNote('');
+    setError(null);
+    setPhase('ready');
+    setRound((r) => r + 1);
+  };
 
   const toggleMood = (m: string) => setMoods((ms) => (ms.includes(m) ? ms.filter((x) => x !== m) : [...ms, m]));
 
@@ -65,7 +88,7 @@ export default function SmokeScreen() {
         </ScrollView>
       )}
 
-      <BurningCigarette lit={phase !== 'ready'} onBurnt={() => setPhase('done')} />
+      <BurningCigarette key={round} lit={phase !== 'ready'} onBurnt={() => setPhase((p) => (p === 'burning' ? 'done' : p))} />
 
       {phase === 'ready' && left <= 0 && (
         <>
@@ -105,12 +128,12 @@ export default function SmokeScreen() {
       {phase === 'done' && (
         <>
           <View style={[styles.done, { backgroundColor: theme.backgroundElement }]}>
-            <ThemedText type="smallBold">Logged 🚬</ThemedText>
+            <ThemedText type="smallBold">{saving ? 'Saving…' : 'Logged 🚬'}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               {left} {name} left
             </ThemedText>
           </View>
-          <Button title="Done" onPress={() => router.back()} />
+          <Button title="🔥 Light another" onPress={another} disabled={saving} />
         </>
       )}
     </Sheet>
