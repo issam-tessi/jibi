@@ -38,29 +38,21 @@ function ago(iso: string) {
 }
 
 /**
- * The middle button's menu, as a board of big buttons: every block is one tap and shows
- * something live (what's left to spend, cigarettes left, the prayer that's due, today's gym).
+ * The middle button's menu: a few big buttons for the things you do on the spot (pay for something, smoke,
+ * pray, the gym) plus Settings. Planning and managing live in their tabs, not here.
  */
 export default function QuickMenu() {
   return (
     <BottomSheet title="Quick">
-      <MoneyBlocks />
-      <PlanBlocks />
+      <PayBlock />
       <View style={[styles.row, styles.mid]}>
         <SmokeBlock />
         <PrayerBlock />
       </View>
-      <View style={[styles.row, styles.short]}>
+      <View style={[styles.row, styles.mid]}>
         <GymBlock />
-        <Block
-          color="#0FA3B5"
-          emoji="📝"
-          title="Log past session"
-          detail="Trained without the timer?"
-          onPress={() => openSheet('/workout')}
-        />
+        <Block color="#8E8E93" emoji="⚙️" title="Settings" detail="Categories, privacy, your profile" onPress={() => openTab('/settings')} />
       </View>
-      <Block color="#8E8E93" emoji="⚙️" title="Settings" onPress={() => openTab('/settings')} style={styles.slim} slim />
     </BottomSheet>
   );
 }
@@ -141,7 +133,8 @@ function Block({
   );
 }
 
-function MoneyBlocks() {
+/** Pay for something (the big one), with money coming in fused into the same block. */
+function PayBlock() {
   const theme = useTheme();
   const { balances } = useFinance();
   const { plan } = usePlan();
@@ -152,60 +145,21 @@ function MoneyBlocks() {
       <Block
         color={theme.expense}
         emoji="💸"
-        title="Payment"
+        title="Pay for something"
         value={plan ? fmt(plan.perDay) : '—'}
         detail="you can spend per day"
-        onPress={() => openSheet({ pathname: '/entry', params: { type: 'expense' } })}
-        style={styles.wide}
-      />
-      <View style={styles.column}>
-        <Block
-          color={theme.income}
-          emoji="💵"
-          title="Add money"
-          detail={`${fmt(balances.card + balances.cash)} on hand`}
+        onPress={() => openSheet({ pathname: '/entry', params: { type: 'expense' } })}>
+        <Pressable
           onPress={() => openSheet({ pathname: '/entry', params: { type: 'income' } })}
-        />
-        <Block
-          color={theme.savings}
-          emoji="🐷"
-          title="Move"
-          detail={`${fmt(balances.savings)} saved`}
-          onPress={() => openSheet({ pathname: '/entry', params: { type: 'transfer' } })}
-        />
-      </View>
-    </View>
-  );
-}
-
-function PlanBlocks() {
-  const theme = useTheme();
-  const { balances } = useFinance();
-  const { plan } = usePlan();
-  const fmt = useMoneyFormat(balances.currency);
-  const unpaid = plan?.bills.filter((b) => b.state !== 'paid') ?? [];
-  const late = unpaid.filter((b) => b.state === 'late').length;
-  const next = unpaid[0];
-
-  return (
-    <View style={[styles.row, styles.short]}>
-      <Block
-        color={theme.accent}
-        emoji="🗓️"
-        title="Month plan"
-        badge={late ? `${late} late` : undefined}
-        value={plan ? fmt(plan.freeToSpend) : '—'}
-        detail="free to spend"
-        onPress={() => openTab({ pathname: '/insights', params: { view: 'plan', at: String(Date.now()) } })}
-        style={styles.wide}
-      />
-      <Block
-        color={theme.accent}
-        emoji="🧾"
-        title="Plan one"
-        detail={next ? `Next: ${next.bill.name}` : unpaid.length === 0 && plan?.bills.length ? 'All paid ✓' : 'Rent, internet…'}
-        onPress={() => openSheet('/bill/new')}
-      />
+          accessibilityRole="button"
+          accessibilityLabel="Add money"
+          hitSlop={6}
+          style={({ pressed }) => [styles.fused, { backgroundColor: theme.income + '33', borderColor: theme.income }, pressed && styles.pressed]}>
+          <ThemedText type="smallBold" style={{ color: theme.income }}>
+            ＋ Money came in
+          </ThemedText>
+        </Pressable>
+      </Block>
     </View>
   );
 }
@@ -322,10 +276,9 @@ const styles = StyleSheet.create({
   column: { flex: 1, gap: Spacing.two },
   wide: { flex: 1.4 },
   // Rows share the sheet's height by weight, so the whole board fits on screen without scrolling.
-  tall: { flex: 2.2 },
-  mid: { flex: 1.8 },
-  short: { flex: 1.2 },
-  slim: { flex: 0, height: 52 },
+  tall: { flex: 1.5 },
+  mid: { flex: 1.5 },
+  fused: { alignSelf: 'flex-start', marginTop: Spacing.two, borderRadius: 999, borderWidth: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   block: {
     flex: 1,
     borderRadius: Radius.large,
