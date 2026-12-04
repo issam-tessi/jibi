@@ -15,6 +15,9 @@ import { useGym } from '@/providers/gym-provider';
 import { usePlan } from '@/providers/plan-provider';
 import { usePreferences } from '@/providers/preferences-provider';
 import { usePrayers } from '@/providers/prayer-provider';
+import { useSession } from '@/providers/session-provider';
+import { useNow } from '@/hooks/use-now';
+import { formatDuration } from '@/lib/workouts';
 import { useMoneyFormat } from '@/providers/privacy-provider';
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -51,9 +54,9 @@ export default function QuickMenu() {
         <GymBlock />
         <Block
           color="#0FA3B5"
-          emoji="🏋️"
-          title="Workout"
-          detail="Log your sets"
+          emoji="📝"
+          title="Log past session"
+          detail="Trained without the timer?"
           onPress={() => openSheet('/workout')}
           style={styles.short}
         />
@@ -277,32 +280,38 @@ function PrayerBlock() {
   );
 }
 
+/** Live session: the running clock (tap to jump back in); otherwise start one. */
 function GymBlock() {
   const theme = useTheme();
-  const { visits, checkIn } = useGym();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const { visits } = useGym();
+  const { active } = useSession();
+  const now = useNow(1000, !!active);
   const day = today();
   const month = day.slice(0, 7);
   const atGymToday = visits.some((v) => toISODate(new Date(v.visited_at)) === day);
   const thisMonth = visits.filter((v) => toISODate(new Date(v.visited_at)).startsWith(month)).length;
 
-  async function go() {
-    setBusy(true);
-    setError(false);
-    const err = await checkIn({ at: new Date(), workout: null, note: '' });
-    setBusy(false);
-    setError(!!err);
+  if (active) {
+    const sets = active.exercises.reduce((n, e) => n + e.sets.length, 0);
+    return (
+      <Block
+        color="#FF3B30"
+        emoji="⏱️"
+        title="● Session live"
+        value={formatDuration(now - new Date(active.startedAt).getTime())}
+        detail={`${sets} sets · tap to continue`}
+        onPress={() => openSheet('/session')}
+        style={[styles.flex, styles.short]}
+      />
+    );
   }
-
   return (
     <Block
       color={atGymToday ? theme.income : '#5E5CE6'}
       emoji="💪"
-      title={atGymToday ? 'Gym done ✓' : busy ? 'Checking in…' : 'Gym check-in'}
-      detail={error ? 'Couldn’t save, try again' : `${thisMonth} ${thisMonth === 1 ? 'visit' : 'visits'} this month`}
-      disabled={busy || atGymToday}
-      onPress={go}
+      title="Start session"
+      detail={`${atGymToday ? 'Been today ✓ · ' : ''}${thisMonth} ${thisMonth === 1 ? 'visit' : 'visits'} this month`}
+      onPress={() => openSheet('/session')}
       style={[styles.flex, styles.short]}
     />
   );

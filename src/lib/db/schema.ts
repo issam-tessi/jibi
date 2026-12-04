@@ -211,7 +211,30 @@ const V3 = `
   ${historyTriggers('categories', CAT_SNAPSHOT_V3)}
 `;
 
-export const MIGRATIONS = [V1, V2, V3];
+// V4: live gym sessions. Routines are saved exercise lists ({ name, sets, reps } targets, JSON); a workout
+// now has an end time (performed_at is when it started) and each set remembers when it was done.
+const seedRoutine = (name: string, emoji: string, position: number, exercises: [string, number, number][]) =>
+  `INSERT INTO routines (name, emoji, position, exercises) VALUES ('${name}', '${emoji}', ${position},
+    '${JSON.stringify(exercises.map(([n, sets, reps]) => ({ name: n, sets, reps })))}');`;
+
+const V4 = `
+  CREATE TABLE routines (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+    emoji TEXT NOT NULL DEFAULT '🏋️',
+    exercises TEXT NOT NULL DEFAULT '[]',
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  ${seedRoutine('Push', '🫸', 0, [['Bench press', 4, 8], ['Incline dumbbell press', 3, 10], ['Overhead press', 3, 8], ['Lateral raise', 3, 12], ['Triceps pushdown', 3, 12]])}
+  ${seedRoutine('Pull', '🪢', 1, [['Lat pulldown', 4, 10], ['Barbell row', 4, 8], ['Seated cable row', 3, 10], ['Face pull', 3, 15], ['Biceps curl', 3, 12]])}
+  ${seedRoutine('Legs', '🦵', 2, [['Squat', 4, 8], ['Romanian deadlift', 3, 10], ['Leg press', 3, 12], ['Leg curl', 3, 12], ['Calf raise', 4, 15]])}
+
+  ALTER TABLE workouts ADD COLUMN ended_at TEXT;
+  ALTER TABLE workout_sets ADD COLUMN done_at TEXT;
+`;
+
+export const MIGRATIONS = [V1, V2, V3, V4];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /** Starting point for a brand-new profile (same as the old Supabase sign-up trigger). */
@@ -223,5 +246,5 @@ export const SEED = `
 `;
 
 /** Columns stored as JSON text / 0-1 integers, converted when read. */
-export const JSON_COLUMNS: Record<string, string[]> = { history: ['old_row', 'new_row'] };
+export const JSON_COLUMNS: Record<string, string[]> = { history: ['old_row', 'new_row'], routines: ['exercises'] };
 export const BOOLEAN_COLUMNS: Record<string, string[]> = { history: ['undone'], bills: ['active'] };

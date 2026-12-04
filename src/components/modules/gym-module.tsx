@@ -1,5 +1,6 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
@@ -9,7 +10,10 @@ import { useTheme } from '@/hooks/use-theme';
 import { addDays, formatDay, monthRange, shiftDay, toISODate, today, weekStart as weekStartOf } from '@/lib/dates';
 import { WORKOUT_TYPES as WORKOUTS } from '@/lib/workouts';
 import { useGym, type GymVisit } from '@/providers/gym-provider';
+import { useNow } from '@/hooks/use-now';
+import { formatDuration } from '@/lib/workouts';
 import { usePreferences } from '@/providers/preferences-provider';
+import { useSession } from '@/providers/session-provider';
 
 const HEATMAP_WEEKS = 12;
 const SLOTS = [
@@ -48,14 +52,114 @@ export function GymModule() {
 
   return (
     <>
+      <SessionCard />
       <GymHero done={perWeek.get(thisWeek) ?? 0} goal={gymGoal} streak={streak} last={visits[0]} />
       {error && <ThemedText type="small">{error}</ThemedText>}
+      <SectionTitle title="Just checking in" />
       <CheckIn visits={visits} />
       <Heatmap visits={visits} startsOn={startsOn} />
       <TimeOfDay visits={visits} />
       <Totals visits={visits} perWeek={perWeek} />
       <RecentVisits visits={visits} />
     </>
+  );
+}
+
+/** Start a live session (or jump back into the one running), pick a routine, or log one after the fact. */
+function SessionCard() {
+  const theme = useTheme();
+  const { active, routines, start } = useSession();
+  const now = useNow(1000, !!active);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function go(routine: (typeof routines)[number]) {
+    setBusy(true);
+    setError(null);
+    const err = await start(routine);
+    setBusy(false);
+    if (err) setError(err);
+    else router.push('/session');
+  }
+
+  if (active) {
+    const sets = active.exercises.reduce((n, e) => n + e.sets.length, 0);
+    const current = active.exercises[active.current];
+    return (
+      <Pressable
+        onPress={() => router.push('/session')}
+        accessibilityRole="button"
+        accessibilityLabel="Resume your gym session"
+        style={({ pressed }) => [styles.session, { backgroundColor: theme.hero }, pressed && styles.pressedCard]}>
+        <View style={styles.liveRow}>
+          <View style={styles.liveDot} />
+          <ThemedText type="smallBold" style={styles.liveText}>
+            LIVE · {active.emoji} {active.name ?? 'Session'}
+          </ThemedText>
+        </View>
+        <ThemedText style={[styles.sessionTimer, { color: theme.heroText }]}>{formatDuration(now - new Date(active.startedAt).getTime())}</ThemedText>
+        <ThemedText type="small" style={{ color: theme.heroTextSecondary }} numberOfLines={1}>
+          {sets} sets{current ? ` · now: ${current.name}` : ''} · tap to continue ›
+        </ThemedText>
+      </Pressable>
+    );
+  }
+
+  return (
+    <View style={styles.sessionBlock}>
+      <Pressable
+        onPress={() => router.push('/session')}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.session, { backgroundColor: theme.hero }, pressed && styles.pressedCard]}>
+        <ThemedText style={styles.sessionEmoji}>⏱️</ThemedText>
+        <ThemedText style={[styles.sessionTitle, { color: theme.heroText }]}>Start session</ThemedText>
+        <ThemedText type="small" style={{ color: theme.heroTextSecondary }}>
+          Starts the clock and checks you in. Log every set as you go.
+        </ThemedText>
+      </Pressable>
+      {routines.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.routines}>
+          {routines.map((r) => (
+            <Pressable
+              key={r.id}
+              onPress={() => go(r)}
+              onLongPress={() => router.push({ pathname: '/routine/[id]', params: { id: r.id } })}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={`Start ${r.name}. Hold to edit`}
+              style={({ pressed }) => [styles.routine, { backgroundColor: theme.card, borderColor: theme.border }, pressed && styles.pressedCard]}>
+              <ThemedText style={styles.routineEmoji}>{r.emoji}</ThemedText>
+              <ThemedText type="smallBold" numberOfLines={1}>
+                {r.name}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {r.exercises.length} exercises
+              </ThemedText>
+            </Pressable>
+          ))}
+          <Pressable
+            onPress={() => router.push({ pathname: '/routine/[id]', params: { id: 'new' } })}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.routine, { backgroundColor: theme.backgroundElement, borderColor: 'transparent' }, pressed && styles.pressedCard]}>
+            <ThemedText style={styles.routineEmoji}>＋</ThemedText>
+            <ThemedText type="smallBold">New routine</ThemedText>
+          </Pressable>
+        </ScrollView>
+      )}
+      <ThemedText type="small" themeColor="textSecondary">
+        Tap a routine to start it right away · hold it to edit
+      </ThemedText>
+      {error && (
+        <ThemedText type="small" style={{ color: theme.expense }}>
+          {error}
+        </ThemedText>
+      )}
+      <Pressable onPress={() => router.push('/workout')} hitSlop={8} accessibilityRole="link">
+        <ThemedText type="smallBold" style={{ color: theme.accent }}>
+          📝 Already trained today? Log a past session ›
+        </ThemedText>
+      </Pressable>
+    </View>
   );
 }
 
@@ -398,6 +502,18 @@ function RecentVisits({ visits }: { visits: GymVisit[] }) {
 }
 
 const styles = StyleSheet.create({
+  sessionBlock: { gap: Spacing.two },
+  session: { borderRadius: Radius.large, padding: Spacing.four, gap: 2 },
+  sessionEmoji: { fontSize: 32, lineHeight: 40 },
+  sessionTitle: { fontSize: 28, lineHeight: 34, fontWeight: 800 },
+  sessionTimer: { fontSize: 44, lineHeight: 52, fontWeight: 800, fontVariant: ['tabular-nums'] },
+  liveRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FF3B30' },
+  liveText: { color: '#FF3B30' },
+  routines: { gap: Spacing.two },
+  routine: { width: 120, borderRadius: Radius.large, borderWidth: 1, padding: Spacing.three, gap: 2 },
+  routineEmoji: { fontSize: 26, lineHeight: 32 },
+  pressedCard: { opacity: 0.8, transform: [{ scale: 0.98 }] },
   hero: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, padding: Spacing.three, borderRadius: Radius.large },
   heroCenter: { position: 'absolute', left: Spacing.three, width: 76, height: 76, alignItems: 'center', justifyContent: 'center' },
   heroNum: { fontSize: 26, lineHeight: 32, fontWeight: 700 },

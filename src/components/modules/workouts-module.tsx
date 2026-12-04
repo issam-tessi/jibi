@@ -1,6 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router } from 'expo-router';
+import { useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { BarChart } from '@/components/bar-chart';
@@ -11,6 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { addDays, formatDay, toISODate, today, weekStart } from '@/lib/dates';
 import { formatKg, oneRepMax } from '@/lib/workouts';
 import { usePreferences } from '@/providers/preferences-provider';
+import { useSession } from '@/providers/session-provider';
 import { useWorkouts, type Workout } from '@/providers/workout-provider';
 
 const WEEKS = 8;
@@ -22,16 +22,9 @@ export function WorkoutsModule() {
   const theme = useTheme();
   const { workouts, error } = useWorkouts();
   const { weekStart: startsOn } = usePreferences();
-  const [hasDraft, setHasDraft] = useState(false);
+  const { active } = useSession();
   const [selected, setSelected] = useState<string | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      AsyncStorage.getItem('jibi.workout.draft')
-        .then((raw) => setHasDraft(!!raw && JSON.parse(raw).exercises?.length > 0))
-        .catch(() => {});
-    }, [])
-  );
 
   const thisWeek = weekStart(today(), startsOn);
   const weeks = Array.from({ length: WEEKS }, (_, i) => addDays(thisWeek, -7 * (WEEKS - 1 - i)));
@@ -50,12 +43,12 @@ export function WorkoutsModule() {
       {error && <ThemedText type="small">{error}</ThemedText>}
 
       <Pressable
-        onPress={() => router.push('/workout')}
+        onPress={() => router.push('/session')}
         accessibilityRole="button"
         style={({ pressed }) => [styles.start, { backgroundColor: theme.hero, opacity: pressed ? 0.85 : 1 }]}>
         <ThemedText style={styles.startIcon}>🏋️</ThemedText>
         <View style={styles.flex}>
-          <ThemedText style={[styles.startTitle, { color: theme.heroText }]}>{hasDraft ? 'Resume workout' : 'Start a workout'}</ThemedText>
+          <ThemedText style={[styles.startTitle, { color: theme.heroText }]}>{active ? 'Resume your session' : 'Start a session'}</ThemedText>
           <ThemedText type="small" style={{ color: theme.heroTextSecondary }} numberOfLines={1}>
             {workouts[0]
               ? `Last: ${workouts[0].name ?? 'Workout'} · ${formatDay(toISODate(new Date(workouts[0].performed_at)))}`
@@ -63,6 +56,11 @@ export function WorkoutsModule() {
           </ThemedText>
         </View>
         <ThemedText style={[styles.chevron, { color: theme.heroText }]}>›</ThemedText>
+      </Pressable>
+      <Pressable onPress={() => router.push('/workout')} hitSlop={8} accessibilityRole="link">
+        <ThemedText type="smallBold" style={{ color: theme.accent }}>
+          📝 Log a past session ›
+        </ThemedText>
       </Pressable>
 
       <View style={styles.tiles}>
@@ -174,6 +172,7 @@ function History({ workouts }: { workouts: Workout[] }) {
                 {w.name ?? 'Workout'}{' '}
                 <ThemedText type="small" themeColor="textMuted">
                   {formatDay(toISODate(at))} · {at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                  {w.ended_at ? ` · ${Math.max(1, Math.round((new Date(w.ended_at).getTime() - at.getTime()) / 60000))} min` : ''}
                 </ThemedText>
               </ThemedText>
               {[...byExercise.entries()].map(([name, sets]) => {

@@ -9,9 +9,10 @@ import { Button, Chip, Input } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmAction } from '@/lib/confirm';
-import { toISODate, today } from '@/lib/dates';
-import { EXERCISES, WORKOUT_TYPES } from '@/lib/workouts';
+import { formatDay, shiftDay, toISODate, today } from '@/lib/dates';
+import { ALL_EXERCISES } from '@/lib/workouts';
 import { useGym } from '@/providers/gym-provider';
+import { useSession, type Routine } from '@/providers/session-provider';
 import { useWorkouts } from '@/providers/workout-provider';
 
 const DRAFT_KEY = 'jibi.workout.draft';
@@ -19,18 +20,32 @@ const DRAFT_KEY = 'jibi.workout.draft';
 /** Text fields while editing; parsed on save. */
 type EditSet = { weight: string; reps: string };
 type EditExercise = { name: string; sets: EditSet[] };
-type Draft = { name: string | null; note: string; exercises: EditExercise[]; startedAt: string };
+/** `day` + `startMin` (minutes after midnight) is when the session started; `minutes` how long it lasted. */
+type Draft = { name: string | null; note: string; exercises: EditExercise[]; day: string; startMin: number; minutes: number };
 
-const emptyDraft = (): Draft => ({ name: null, note: '', exercises: [], startedAt: new Date().toISOString() });
+const DRAFT_VERSION_KEY = 'day';
+const DURATIONS = [30, 45, 60, 75, 90, 120];
+const hhmm = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+/** Default start: an hour ago, on a quarter hour. */
+const emptyDraft = (): Draft => {
+  const d = new Date(Date.now() - 60 * 60 * 1000);
+  return { name: null, note: '', exercises: [], day: toISODate(d), startMin: Math.floor((d.getHours() * 60 + d.getMinutes()) / 15) * 15, minutes: 60 };
+};
+const startOf = (d: Draft) => {
+  const [y, m, day] = d.day.split('-').map(Number);
+  return new Date(y, m - 1, day, Math.floor(d.startMin / 60), d.startMin % 60);
+};
 
+/** Log a session after the fact: when it started, how long it lasted, and the exercises and sets (no live clock). */
 export default function WorkoutScreen() {
   const theme = useTheme();
   const { workouts, saveWorkout } = useWorkouts();
   const { visits, checkIn } = useGym();
+  const { routines } = useSession();
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [loaded, setLoaded] = useState(false);
   const [custom, setCustom] = useState('');
-  const wentToday = visits.some((v) => toISODate(new Date(v.visited_at)) === today());
+  const wentToday = visits.some((v) => toISODate(new Date(v.visited_at)) === draft.day);
   // Default follows whether you already checked in today (visits may load after mount) until you flip it.
   const [checkInChoice, setAlsoCheckIn] = useState<boolean | null>(null);
   const alsoCheckIn = checkInChoice ?? !wentToday;
@@ -40,7 +55,11 @@ export default function WorkoutScreen() {
   // Keep an unfinished workout across closes and app restarts.
   useEffect(() => {
     AsyncStorage.getItem(DRAFT_KEY)
-      .then((raw) => raw && setDraft(JSON.parse(raw)))
+      .then((raw) => {
+        const saved = raw ? JSON.parse(raw) : null;
+        // Drafts from before sessions had a start time are reused for their exercises only.
+        if (saved) setDraft(DRAFT_VERSION_KEY in saved ? saved : { ...emptyDraft(), name: saved.name, note: saved.note, exercises: saved.exercises });
+      })
       .catch(() => {})
       .finally(() => setLoaded(true));
   }, []);
@@ -66,7 +85,7 @@ export default function WorkoutScreen() {
     });
 
   const recent = [...new Set(workouts.flatMap((w) => w.sets.map((s) => s.exercise)))];
-  const suggestions = [...new Set([...(draft.name ? (EXERCISES[draft.name] ?? []) : []), ...recent, ...EXERCISES.Push, ...EXERCISES.Pull, ...EXERCISES.Legs])]
+  const suggestions = [...new Set([...recent, ...ALL_EXERCISES])]
     .filter((n) => !draft.exercises.some((e) => e.name === n))
     .slice(0, 12);
 
@@ -80,16 +99,31 @@ export default function WorkoutScreen() {
       }))
       .filter((e) => e.sets.length);
     if (!exercises.length) return setError('Add at least one set with reps.');
+    const at = startOf(draft);
+    if (at.getTime() > Date.now()) return setError('That start time hasn’t happened yet.');
     setSaving(true);
     setError(null);
-    const at = new Date();
-    const err = await saveWorkout({ at, name: draft.name, note: draft.note, exercises });
-    if (!err && alsoCheckIn) await checkIn({ at: new Date(draft.startedAt), workout: draft.name, note: '' });
+    const endedAt = new Date(Math.min(Date.now(), at.getTime() + draft.minutes * 60 * 1000));
+    const err = await saveWorkout({ at, endedAt, name: draft.name, note: draft.note, exercises });
+    if (!err && alsoCheckIn) await checkIn({ at, workout: draft.name, note: '' });
     setSaving(false);
     if (err) return setError(err);
     await AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
     router.back();
   }
+
+  // Picking a routine names the session and adds its exercises with the target number of sets.
+  const applyRoutine = (r: Routine) =>
+    update((d) => {
+      if (d.name === r.name) return { ...d, name: null };
+      for (const e of r.exercises) {
+        if (d.exercises.some((x) => x.name === e.name)) continue;
+        const last = lastSetOf(e.name);
+        const set = { weight: last.weight, reps: last.reps || String(e.reps) };
+        d.exercises.push({ name: e.name, sets: Array.from({ length: e.sets }, () => ({ ...set })) });
+      }
+      return { ...d, name: r.name };
+    });
 
   async function discard() {
     if (!(await confirmAction('Discard this workout?', 'The exercises and sets you entered will be lost.', 'Discard'))) return;
@@ -98,12 +132,40 @@ export default function WorkoutScreen() {
   }
 
   return (
-    <Sheet title="Workout">
-      <View style={styles.chips}>
-        {WORKOUT_TYPES.map((t) => (
-          <Chip key={t} label={t} selected={draft.name === t} onPress={() => update((d) => ({ ...d, name: d.name === t ? null : t }))} />
-        ))}
+    <Sheet title="Log a past session">
+      <View style={[styles.when, { backgroundColor: theme.backgroundElement }]}>
+        <ThemedText type="smallBold">When</ThemedText>
+        <View style={styles.stepRow}>
+          <StepBtn label="‹" onPress={() => update((d) => ({ ...d, day: shiftDay(d.day, -1) }))} />
+          <ThemedText type="headline" style={styles.stepValue}>
+            📅 {formatDay(draft.day)}
+          </ThemedText>
+          <StepBtn label="›" disabled={draft.day >= today()} onPress={() => update((d) => ({ ...d, day: shiftDay(d.day, 1) }))} />
+        </View>
+        <View style={styles.stepRow}>
+          <StepBtn label="−" onPress={() => update((d) => ({ ...d, startMin: (d.startMin + 1440 - 15) % 1440 }))} />
+          <ThemedText type="headline" style={styles.stepValue}>
+            🕒 {hhmm(draft.startMin)} → {hhmm(draft.startMin + draft.minutes)}
+          </ThemedText>
+          <StepBtn label="＋" onPress={() => update((d) => ({ ...d, startMin: (d.startMin + 15) % 1440 }))} />
+        </View>
+        <View style={styles.chips}>
+          {DURATIONS.map((m) => (
+            <Chip key={m} label={m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`} selected={draft.minutes === m} onPress={() => update((d) => ({ ...d, minutes: m }))} />
+          ))}
+        </View>
       </View>
+
+      {routines.length > 0 && (
+        <View style={styles.block}>
+          <ThemedText type="smallBold">Routine</ThemedText>
+          <View style={styles.chips}>
+            {routines.map((r) => (
+              <Chip key={r.id} label={`${r.emoji} ${r.name}`} selected={draft.name === r.name} onPress={() => applyRoutine(r)} />
+            ))}
+          </View>
+        </View>
+      )}
 
       {draft.exercises.map((e, ei) => (
         <View key={e.name} style={[styles.exercise, { backgroundColor: theme.backgroundElement }]}>
@@ -188,7 +250,7 @@ export default function WorkoutScreen() {
 
       <View style={styles.switchRow}>
         <ThemedText type="small" style={styles.flex}>
-          {wentToday ? 'Also add another gym check-in' : 'Also check in at the gym for today'}
+          {wentToday ? 'Also add another gym check-in that day' : 'Also count it as a gym visit'}
         </ThemedText>
         <Switch value={alsoCheckIn} onValueChange={setAlsoCheckIn} trackColor={{ true: theme.accent }} />
       </View>
@@ -198,13 +260,31 @@ export default function WorkoutScreen() {
           {error}
         </ThemedText>
       )}
-      <Button title={saving ? 'Saving…' : '🏁 Finish workout'} disabled={saving} onPress={finish} />
+      <Button title={saving ? 'Saving…' : '💾 Save session'} disabled={saving} onPress={finish} />
       {draft.exercises.length > 0 && <Button title="Discard" variant="danger" onPress={discard} />}
     </Sheet>
   );
 }
 
+function StepBtn({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={6}
+      accessibilityRole="button"
+      style={[styles.stepBtn, { backgroundColor: theme.card }, disabled && { opacity: 0.35 }]}>
+      <ThemedText type="headline">{label}</ThemedText>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  when: { gap: Spacing.two, padding: Spacing.three, borderRadius: Radius.large },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  stepValue: { flex: 1, textAlign: 'center' },
+  stepBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   block: { gap: Spacing.two },

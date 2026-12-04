@@ -5,14 +5,15 @@ import { addDays, today } from '@/lib/dates';
 import { db } from '@/lib/db';
 
 export type Workout = Tables<'workouts'> & { sets: Tables<'workout_sets'>[] };
-export type DraftSet = { weight: number | null; reps: number };
+export type DraftSet = { weight: number | null; reps: number; at?: string };
 export type DraftExercise = { name: string; sets: DraftSet[] };
 
 type WorkoutState = { workouts: Workout[]; loading: boolean; error: string | null };
 
 type WorkoutActions = {
   refresh: () => Promise<void>;
-  saveWorkout: (w: { at: Date; name: string | null; note: string; exercises: DraftExercise[] }) => Promise<string | null>;
+  /** `at` is when the session started; `endedAt` when it ended. */
+  saveWorkout: (w: { at: Date; endedAt?: Date; name: string | null; note: string; exercises: DraftExercise[] }) => Promise<string | null>;
   deleteWorkout: (id: string) => Promise<string | null>;
 };
 
@@ -44,16 +45,16 @@ export function WorkoutProvider({ children }: PropsWithChildren) {
   const actions = useMemo<WorkoutActions>(
     () => ({
       refresh,
-      saveWorkout: async ({ at, name, note, exercises }) => {
+      saveWorkout: async ({ at, endedAt, name, note, exercises }) => {
         const { data, error } = await db
           .from('workouts')
-          .insert({ performed_at: at.toISOString(), name, note: note.trim() || null })
+          .insert({ performed_at: at.toISOString(), ended_at: endedAt?.toISOString() ?? null, name, note: note.trim() || null })
           .select('id')
           .single();
         if (error || !data) return error?.message ?? 'Could not save the workout.';
         let position = 0;
         const rows = exercises.flatMap((e) =>
-          e.sets.map((s) => ({ workout_id: data.id, exercise: e.name, position: position++, weight_kg: s.weight, reps: s.reps }))
+          e.sets.map((s) => ({ workout_id: data.id, exercise: e.name, position: position++, weight_kg: s.weight, reps: s.reps, done_at: s.at ?? null }))
         );
         if (rows.length) {
           const res = await db.from('workout_sets').insert(rows);

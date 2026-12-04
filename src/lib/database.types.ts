@@ -9,6 +9,9 @@ export type PrayerName = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 export type PrayerStatus = 'jamaah' | 'ontime' | 'late' | 'missed';
 export type BillRepeat = 'monthly' | 'once';
 
+/** One exercise of a saved routine, with its target sets × reps. */
+export type RoutineExercise = { name: string; sets: number; reps: number };
+
 export type Database = {
   public: {
     Tables: {
@@ -203,15 +206,22 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['prayer_logs']['Insert']>;
         Relationships: [];
       };
+      routines: {
+        Row: { id: string; name: string; emoji: string; exercises: RoutineExercise[]; position: number; created_at: string };
+        Insert: { id?: string; name: string; emoji?: string; exercises?: string; position?: number; created_at?: string };
+        Update: Partial<Database['public']['Tables']['routines']['Insert']>;
+        Relationships: [];
+      };
       workouts: {
-        Row: { id: string; user_id: string; performed_at: string; name: string | null; note: string | null; created_at: string };
-        Insert: { id?: string; user_id?: string; performed_at?: string; name?: string | null; note?: string | null; created_at?: string };
+        /** performed_at = when the session started; ended_at is null for older entries. */
+        Row: { id: string; user_id: string; performed_at: string; ended_at: string | null; name: string | null; note: string | null; created_at: string };
+        Insert: { id?: string; user_id?: string; performed_at?: string; ended_at?: string | null; name?: string | null; note?: string | null; created_at?: string };
         Update: Partial<Database['public']['Tables']['workouts']['Insert']>;
         Relationships: [];
       };
       workout_sets: {
-        Row: { id: string; user_id: string; workout_id: string; exercise: string; position: number; weight_kg: number | null; reps: number };
-        Insert: { id?: string; user_id?: string; workout_id: string; exercise: string; position?: number; weight_kg?: number | null; reps: number };
+        Row: { id: string; user_id: string; workout_id: string; exercise: string; position: number; weight_kg: number | null; reps: number; done_at: string | null };
+        Insert: { id?: string; user_id?: string; workout_id: string; exercise: string; position?: number; weight_kg?: number | null; reps: number; done_at?: string | null };
         Update: Partial<Database['public']['Tables']['workout_sets']['Insert']>;
         Relationships: [
           {
