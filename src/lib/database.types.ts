@@ -40,6 +40,8 @@ export type Database = {
           icon: string;
           color_slot: number | null;
           created_at: string;
+          /** Set on subcategories: the category they belong to (one level only). */
+          parent_id: string | null;
         };
         Insert: {
           id?: string;
@@ -48,6 +50,7 @@ export type Database = {
           icon?: string;
           color_slot?: number | null;
           created_at?: string;
+          parent_id?: string | null;
         };
         Update: Partial<Database['public']['Tables']['categories']['Insert']>;
         Relationships: [];

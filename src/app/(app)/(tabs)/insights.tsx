@@ -15,12 +15,12 @@ import type { Database } from '@/lib/database.types';
 import { formatDay, formatMonth, monthRange, toISODate, today } from '@/lib/dates';
 import { useMoneyFormat } from '@/providers/privacy-provider';
 import { db } from '@/lib/db';
-import { useFinance } from '@/providers/finance-provider';
+import { rootCategoryId, subcategoriesOf, topCategories, useFinance } from '@/providers/finance-provider';
 
 type ViewRow = Database['public']['Views']['entries']['Row'];
 type Mode = 'plan' | 'days' | 'months' | 'flows';
 type Month = { year: number; month: number };
-type Slice = { key: string; name: string; icon: string; color: string; value: number };
+type Slice = { key: string; name: string; icon: string; color: string; value: number; subs?: { key: string; name: string; value: number }[] };
 
 const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -85,7 +85,9 @@ export default function InsightsScreen() {
     let spent = 0;
     let saved = 0;
     const byPot = { card: 0, cash: 0 };
+    // Spending rolls up to the top-level category; bySub keeps the exact (sub)category for the breakdown.
     const byCategory = new Map<string | null, number>();
+    const bySub = new Map<string, number>();
     const byDay = new Map<string, number>();
 
     for (const r of monthRows) {
@@ -97,17 +99,26 @@ export default function InsightsScreen() {
       } else {
         spent += amount;
         if (r.account_kind === 'card' || r.account_kind === 'cash') byPot[r.account_kind] += amount;
-        byCategory.set(r.category_id, (byCategory.get(r.category_id) ?? 0) + amount);
+        const root = rootCategoryId(categories, r.category_id);
+        byCategory.set(root, (byCategory.get(root) ?? 0) + amount);
+        if (r.category_id) bySub.set(r.category_id, (bySub.get(r.category_id) ?? 0) + amount);
         byDay.set(r.occurred_on, (byDay.get(r.occurred_on) ?? 0) + amount);
       }
     }
 
     const slices: Slice[] = [];
     let other = 0;
-    for (const c of categories) {
+    for (const c of topCategories(categories)) {
       const value = byCategory.get(c.id) ?? 0;
       if (!value) continue;
-      if (c.color_slot) slices.push({ key: c.id, name: c.name, icon: c.icon, color: colorFor(c.color_slot), value });
+      const children = subcategoriesOf(categories, c.id)
+        .map((s) => ({ key: s.id, name: `${s.icon} ${s.name}`, value: bySub.get(s.id) ?? 0 }))
+        .filter((s) => s.value > 0);
+      const general = bySub.get(c.id) ?? 0;
+      const subs = children.length
+        ? [...children, ...(general ? [{ key: c.id, name: `${c.icon} ${c.name} (general)`, value: general }] : [])].sort((a, b) => b.value - a.value)
+        : undefined;
+      if (c.color_slot) slices.push({ key: c.id, name: c.name, icon: c.icon, color: colorFor(c.color_slot), value, subs });
       else other += value;
     }
     slices.sort((a, b) => b.value - a.value);
@@ -303,7 +314,7 @@ export default function InsightsScreen() {
             By category
           </ThemedText>
           {stats.slices.map((s) => (
-            <CategoryBar key={s.key} slice={s} share={s.value / stats.spent} amount={fmt(s.value)} />
+            <CategoryBar key={s.key} slice={s} share={s.value / stats.spent} amount={fmt(s.value)} format={fmt} />
           ))}
 
           <View style={[styles.sortedBar, { backgroundColor: theme.backgroundElement }]}>
@@ -394,7 +405,7 @@ function SplitBar({
   );
 }
 
-function CategoryBar({ slice, share, amount }: { slice: Slice; share: number; amount: string }) {
+function CategoryBar({ slice, share, amount, format }: { slice: Slice; share: number; amount: string; format: (v: number) => string }) {
   const theme = useTheme();
   return (
     <View style={styles.categoryRow}>
@@ -412,6 +423,16 @@ function CategoryBar({ slice, share, amount }: { slice: Slice; share: number; am
       <View style={[styles.track, { backgroundColor: theme.backgroundElement }]}>
         <View style={[styles.bar, { width: `${Math.max(share * 100, 1)}%`, backgroundColor: slice.color }]} />
       </View>
+      {slice.subs?.map((s) => (
+        <View key={s.key} style={styles.subRow}>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.categoryName} numberOfLines={1}>
+            {s.name}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.categoryAmount}>
+            {format(s.value)}
+          </ThemedText>
+        </View>
+      ))}
     </View>
   );
 }
@@ -438,6 +459,7 @@ const styles = StyleSheet.create({
   categoryRow: { gap: Spacing.one, paddingVertical: Spacing.one },
   categoryTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   categoryName: { flex: 1 },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingLeft: Spacing.three },
   pct: { width: 40, textAlign: 'right', fontVariant: ['tabular-nums'] },
   categoryAmount: { minWidth: 80, textAlign: 'right', fontVariant: ['tabular-nums'] },
   track: { height: 6, borderRadius: 3, overflow: 'hidden' },

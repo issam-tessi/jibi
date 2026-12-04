@@ -193,7 +193,25 @@ const V2 = `
   ${historyTriggers('transactions', TX_SNAPSHOT_V2)}
 `;
 
-export const MIGRATIONS = [V1, V2];
+// V3: subcategories. A subcategory is a category with a parent (one level deep); names only need to be
+// unique among siblings, so "Coffee › Coffee" is fine. History snapshots now carry the parent.
+const CAT_SNAPSHOT_V3 = (r: 'NEW' | 'OLD') =>
+  `json_object('id', ${r}.id, 'name', ${r}.name, 'icon', ${r}.icon, 'color_slot', ${r}.color_slot,
+    'created_at', ${r}.created_at, 'parent_id', ${r}.parent_id)`;
+
+const V3 = `
+  ALTER TABLE categories ADD COLUMN parent_id TEXT REFERENCES categories (id) ON DELETE CASCADE;
+  DROP INDEX categories_name_idx;
+  CREATE UNIQUE INDEX categories_name_idx ON categories (coalesce(parent_id, ''), lower(name));
+  CREATE INDEX categories_parent_idx ON categories (parent_id) WHERE parent_id IS NOT NULL;
+
+  DROP TRIGGER categories_log_insert;
+  DROP TRIGGER categories_log_update;
+  DROP TRIGGER categories_log_delete;
+  ${historyTriggers('categories', CAT_SNAPSHOT_V3)}
+`;
+
+export const MIGRATIONS = [V1, V2, V3];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /** Starting point for a brand-new profile (same as the old Supabase sign-up trigger). */
