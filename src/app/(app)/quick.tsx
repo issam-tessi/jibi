@@ -1,20 +1,21 @@
 import { router, type Href } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { STATUSES, useStatusColors } from '@/components/modules/prayer-module';
+import { useStatusColors, STATUSES } from '@/components/modules/prayer-module';
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Card } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { PrayerStatus } from '@/lib/database.types';
 import { today, toISODate } from '@/lib/dates';
 import { PRAYERS, cityById, prayerTimes } from '@/lib/prayer-times';
 import { useCigarettes } from '@/providers/cigarette-provider';
+import { useFinance } from '@/providers/finance-provider';
 import { useGym } from '@/providers/gym-provider';
+import { usePlan } from '@/providers/plan-provider';
 import { usePreferences } from '@/providers/preferences-provider';
 import { usePrayers } from '@/providers/prayer-provider';
+import { useMoneyFormat } from '@/providers/privacy-provider';
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
@@ -23,309 +24,320 @@ const openSheet = (href: Href) => router.replace(href);
 /** Closes the menu and lands on a tab. */
 const openTab = (href: Href) => router.dismissTo(href);
 
-/** The middle button's menu: log the everyday things in a tap or two, or jump to the full screen. */
+/** "3 min ago", "2 h ago", "yesterday". */
+function ago(iso: string) {
+  const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h ago`;
+  return h < 48 ? 'yesterday' : `${Math.floor(h / 24)} days ago`;
+}
+
+/**
+ * The middle button's menu, as a board of big buttons: every block is one tap and shows
+ * something live (what's left to spend, cigarettes left, the prayer that's due, today's gym).
+ */
 export default function QuickMenu() {
-  const theme = useTheme();
   return (
-    <Sheet title="Quick add">
-      <Section title="Money" onOpen={() => openTab('/')}>
-        <View style={styles.tiles}>
-          <Tile icon="−" tint="expense" label="Payment" onPress={() => openSheet({ pathname: '/entry', params: { type: 'expense' } })} />
-          <Tile icon="＋" tint="income" label="Add money" onPress={() => openSheet({ pathname: '/entry', params: { type: 'income' } })} />
-          <Tile icon="⇄" label="Move" onPress={() => openSheet({ pathname: '/entry', params: { type: 'transfer' } })} />
-        </View>
-        <View style={styles.links}>
-          <Pressable
-            onPress={() => openTab({ pathname: '/insights', params: { view: 'plan', at: String(Date.now()) } })}
-            accessibilityRole="link"
-            hitSlop={6}>
-            <ThemedText type="small" style={{ color: theme.accent }}>
-              Month plan ›
-            </ThemedText>
-          </Pressable>
-          <Pressable onPress={() => openSheet('/bill/new')} accessibilityRole="link" hitSlop={6}>
-            <ThemedText type="small" style={{ color: theme.accent }}>
-              ＋ Add a payment
-            </ThemedText>
-          </Pressable>
-        </View>
-      </Section>
-
-      <Section title="Prayer" onOpen={() => openTab('/prayer')}>
-        <PrayerQuick />
-      </Section>
-
-      <Section title="Health" onOpen={() => openTab({ pathname: '/health', params: { section: 'gym', at: String(Date.now()) } })}>
-        <HealthQuick />
-      </Section>
-
-      <Pressable
-        onPress={() => openTab('/settings')}
-        accessibilityRole="button"
-        accessibilityLabel="Open Settings"
-        style={({ pressed }) => [pressed && styles.pressed]}>
-        <Card style={styles.settingsRow}>
-          <ThemedText style={styles.settingsIcon}>⚙️</ThemedText>
-          <ThemedText style={styles.flex}>Settings</ThemedText>
-          <ThemedText themeColor="textSecondary">›</ThemedText>
-        </Card>
-      </Pressable>
+    <Sheet title="Quick">
+      <MoneyBlocks />
+      <PlanBlocks />
+      <View style={styles.row}>
+        <SmokeBlock />
+        <PrayerBlock />
+      </View>
+      <View style={styles.row}>
+        <GymBlock />
+        <Block
+          color="#0FA3B5"
+          emoji="🏋️"
+          title="Workout"
+          detail="Log your sets"
+          onPress={() => openSheet('/workout')}
+          style={styles.short}
+        />
+      </View>
+      <Block color="#8E8E93" emoji="⚙️" title="Settings" onPress={() => openTab('/settings')} style={styles.slim} slim />
     </Sheet>
   );
 }
 
-function Section({ title, onOpen, children }: { title: string; onOpen: () => void; children: React.ReactNode }) {
-  const theme = useTheme();
-  return (
-    <View style={styles.section}>
-      <View style={styles.sectionHeader}>
-        <ThemedText type="title3" style={styles.flex} accessibilityRole="header">
-          {title}
-        </ThemedText>
-        <Pressable
-          onPress={onOpen}
-          hitSlop={8}
-          accessibilityRole="link"
-          accessibilityLabel={`Open ${title}`}
-          style={styles.openLink}>
-          <ThemedText type="smallBold" style={{ color: theme.accent }}>
-            Open ›
-          </ThemedText>
-        </Pressable>
-      </View>
-      {children}
-    </View>
-  );
-}
-
-function Tile({
-  icon,
-  label,
-  hint,
-  tint,
-  done,
-  disabled,
+/** One big tappable block: tinted background, a large faded emoji in the corner, title, a big value and a line of detail. */
+function Block({
+  color,
+  emoji,
+  title,
+  value,
+  detail,
+  badge,
   onPress,
+  onLongPress,
+  disabled,
+  slim,
+  style,
+  children,
 }: {
-  icon: string;
-  label: string;
-  hint?: string;
-  tint?: 'income' | 'expense';
-  done?: boolean;
-  disabled?: boolean;
+  color: string;
+  emoji: string;
+  title: string;
+  value?: string;
+  detail?: string;
+  badge?: string;
   onPress: () => void;
+  onLongPress?: () => void;
+  disabled?: boolean;
+  slim?: boolean;
+  style?: StyleProp<ViewStyle>;
+  children?: ReactNode;
 }) {
   const theme = useTheme();
-  const color = tint === 'income' ? theme.income : tint === 'expense' ? theme.expense : theme.text;
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={onLongPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={hint ? `${label}, ${hint}` : label}
+      accessibilityLabel={[title, value, detail, badge].filter(Boolean).join(', ')}
       accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) => [
-        styles.tile,
-        { backgroundColor: theme.card },
-        done && { borderColor: theme.income, borderWidth: 1.5 },
-        disabled && !done && styles.disabled,
+        styles.block,
+        slim && styles.blockSlim,
+        { backgroundColor: color + '24', borderColor: color + '55' },
         pressed && styles.pressed,
+        style,
       ]}>
-      <ThemedText style={[styles.tileIcon, { color }]}>{done ? '✓' : icon}</ThemedText>
-      <ThemedText type="smallBold" numberOfLines={1}>
-        {label}
+      <ThemedText style={[styles.watermark, slim && styles.watermarkSlim]} accessible={false}>
+        {emoji}
       </ThemedText>
-      {hint && (
-        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-          {hint}
+      <View style={styles.blockTop}>
+        <ThemedText type="headline" style={styles.flex} numberOfLines={1}>
+          {slim ? `${emoji}  ${title}` : title}
+        </ThemedText>
+        {badge && (
+          <View style={[styles.badge, { backgroundColor: color }]}>
+            <ThemedText type="smallBold" style={styles.badgeText} numberOfLines={1}>
+              {badge}
+            </ThemedText>
+          </View>
+        )}
+        {slim && <ThemedText themeColor="textSecondary">›</ThemedText>}
+      </View>
+      {!slim && <View style={styles.flex} />}
+      {value !== undefined && (
+        <ThemedText style={[styles.value, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit>
+          {value}
         </ThemedText>
       )}
+      {detail && (
+        <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+          {detail}
+        </ThemedText>
+      )}
+      {children}
     </Pressable>
   );
 }
 
-/** The prayer that is due now (the latest whose time has come), with one-tap statuses. */
-function PrayerQuick() {
+function MoneyBlocks() {
   const theme = useTheme();
+  const { balances } = useFinance();
+  const { plan } = usePlan();
+  const fmt = useMoneyFormat(balances.currency);
+
+  return (
+    <View style={[styles.row, styles.tall]}>
+      <Block
+        color={theme.expense}
+        emoji="💸"
+        title="Payment"
+        value={plan ? fmt(plan.perDay) : '—'}
+        detail="you can spend per day"
+        onPress={() => openSheet({ pathname: '/entry', params: { type: 'expense' } })}
+        style={styles.wide}
+      />
+      <View style={styles.column}>
+        <Block
+          color={theme.income}
+          emoji="💵"
+          title="Add money"
+          detail={`${fmt(balances.card + balances.cash)} on hand`}
+          onPress={() => openSheet({ pathname: '/entry', params: { type: 'income' } })}
+        />
+        <Block
+          color={theme.savings}
+          emoji="🐷"
+          title="Move"
+          detail={`${fmt(balances.savings)} saved`}
+          onPress={() => openSheet({ pathname: '/entry', params: { type: 'transfer' } })}
+        />
+      </View>
+    </View>
+  );
+}
+
+function PlanBlocks() {
+  const theme = useTheme();
+  const { balances } = useFinance();
+  const { plan } = usePlan();
+  const fmt = useMoneyFormat(balances.currency);
+  const unpaid = plan?.bills.filter((b) => b.state !== 'paid') ?? [];
+  const late = unpaid.filter((b) => b.state === 'late').length;
+  const next = unpaid[0];
+
+  return (
+    <View style={[styles.row, styles.short]}>
+      <Block
+        color={theme.accent}
+        emoji="🗓️"
+        title="Month plan"
+        badge={late ? `${late} late` : undefined}
+        value={plan ? fmt(plan.freeToSpend) : '—'}
+        detail="free to spend"
+        onPress={() => openTab({ pathname: '/insights', params: { view: 'plan', at: String(Date.now()) } })}
+        style={styles.wide}
+      />
+      <Block
+        color={theme.accent}
+        emoji="🧾"
+        title="Plan one"
+        detail={next ? `Next: ${next.bill.name}` : unpaid.length === 0 && plan?.bills.length ? 'All paid ✓' : 'Rent, internet…'}
+        onPress={() => openSheet('/bill/new')}
+      />
+    </View>
+  );
+}
+
+function SmokeBlock() {
+  const { stock, smokes } = useCigarettes();
+  const left = Object.values(stock).reduce((s, n) => s + Math.max(0, n), 0);
+  const day = today();
+  const todayCount = smokes.filter((s) => toISODate(new Date(s.smoked_at)) === day).length;
+  const last = smokes[0];
+
+  return (
+    <Block
+      color="#E8833A"
+      emoji="🚬"
+      title={left ? 'Smoke one' : 'Out of smokes'}
+      value={String(left)}
+      detail={
+        left
+          ? [`${todayCount} today`, last && `last ${ago(last.smoked_at)}`].filter(Boolean).join(' · ')
+          : 'Tap to buy a pack'
+      }
+      badge={left > 0 && left <= 5 ? 'Low' : undefined}
+      onPress={() => openSheet('/smoke')}
+      style={[styles.flex, styles.mid]}
+    />
+  );
+}
+
+/** The prayer that is due now; tap for the prayer tab, hold to log it "on time" right here. */
+function PrayerBlock() {
   const colors = useStatusColors();
   const { logs, mark } = usePrayers();
   const { prayerCity } = usePreferences();
   const city = cityById(prayerCity);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
 
   const now = new Date();
   const day = today();
   const times = prayerTimes(now, city.lat, city.lng);
   const due = [...PRAYERS].reverse().find((p) => times[p.key] <= now);
-  const logged = new Map(logs.filter((l) => l.day === day).map((l) => [l.prayer, l.status]));
+  const next = PRAYERS.find((p) => times[p.key] > now);
+  const status = due ? logs.find((l) => l.day === day && l.prayer === due.key)?.status : undefined;
+  const statusInfo = STATUSES.find((s) => s.value === status);
 
-  if (!due) {
-    return (
-      <Card>
-        <ThemedText themeColor="textSecondary">
-          Nothing due yet. Fajr is at {hhmm(times.fajr)}.
-        </ThemedText>
-      </Card>
-    );
-  }
-
-  const status = logged.get(due.key);
-  const earlier = PRAYERS.slice(0, PRAYERS.indexOf(due)).filter((p) => !logged.has(p.key));
-
-  async function set(s: PrayerStatus) {
-    setError(null);
-    const err = await mark(day, due!.key, status === s ? null : s);
-    if (err) setError(err);
+  async function logOnTime() {
+    if (!due || status) return;
+    setError(!!(await mark(day, due.key, 'ontime')));
   }
 
   return (
-    <Card style={styles.prayer}>
-      <View style={styles.prayerHeader}>
-        <ThemedText type="headline" style={styles.flex}>
-          {due.name} <ThemedText themeColor="textSecondary">{due.arabic}</ThemedText>
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {status ? 'Logged ✓' : `since ${hhmm(times[due.key])}`}
-        </ThemedText>
-      </View>
-      <View style={styles.statuses}>
-        {STATUSES.map((s) => {
-          const selected = status === s.value;
-          return (
-            <Pressable
-              key={s.value}
-              onPress={() => set(s.value)}
-              accessibilityRole="button"
-              accessibilityLabel={`${due.name}: ${s.label}`}
-              accessibilityState={{ selected }}
-              style={({ pressed }) => [
-                styles.status,
-                { backgroundColor: selected ? colors[s.value] : theme.backgroundElement },
-                pressed && styles.pressed,
-              ]}>
-              <ThemedText style={[styles.statusIcon, { color: selected ? '#ffffff' : theme.text }]}>{s.icon}</ThemedText>
-              <ThemedText type="small" style={{ color: selected ? '#ffffff' : theme.textSecondary }} numberOfLines={1}>
-                {s.label}
-              </ThemedText>
-            </Pressable>
-          );
-        })}
-      </View>
-      {earlier.length > 0 && (
-        <Pressable onPress={() => openTab('/prayer')} accessibilityRole="link" hitSlop={6}>
-          <ThemedText type="small" style={{ color: theme.accent }}>
-            {earlier.map((p) => p.name).join(', ')} not logged yet ›
-          </ThemedText>
-        </Pressable>
-      )}
-      {error && (
-        <ThemedText type="small" style={{ color: theme.expense }}>
-          {error}
-        </ThemedText>
-      )}
-    </Card>
+    <Block
+      color={status ? colors[status] : '#6D5DFC'}
+      emoji="🕌"
+      title={due ? due.name : 'Prayer'}
+      value={due ? due.arabic : next ? hhmm(times[next.key]) : '—'}
+      badge={statusInfo ? `${statusInfo.icon} ${statusInfo.label}` : due ? 'Not logged' : undefined}
+      detail={
+        error
+          ? 'Couldn’t save, try again'
+          : due && !status
+            ? 'Hold to log on time'
+            : next
+              ? `Next: ${next.name} at ${hhmm(times[next.key])}`
+              : 'All done for today'
+      }
+      onPress={() => openTab('/prayer')}
+      onLongPress={logOnTime}
+      style={[styles.flex, styles.mid]}
+    />
   );
 }
 
-function HealthQuick() {
+function GymBlock() {
   const theme = useTheme();
-  const { stock } = useCigarettes();
   const { visits, checkIn } = useGym();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const left = Object.values(stock).reduce((s, n) => s + Math.max(0, n), 0);
+  const [error, setError] = useState(false);
   const day = today();
+  const month = day.slice(0, 7);
   const atGymToday = visits.some((v) => toISODate(new Date(v.visited_at)) === day);
+  const thisMonth = visits.filter((v) => toISODate(new Date(v.visited_at)).startsWith(month)).length;
 
-  async function gym() {
+  async function go() {
     setBusy(true);
-    setError(null);
+    setError(false);
     const err = await checkIn({ at: new Date(), workout: null, note: '' });
     setBusy(false);
-    if (err) setError(err);
+    setError(!!err);
   }
 
   return (
-    <>
-      <View style={styles.tiles}>
-        <Tile
-          icon="🚬"
-          label="Smoke one"
-          hint={left ? `${left} left` : 'No stash'}
-          disabled={!left}
-          onPress={() => openSheet('/smoke')}
-        />
-        <Tile
-          icon="💪"
-          label="Gym"
-          hint={atGymToday ? 'Done today' : busy ? 'Saving…' : 'Check in now'}
-          done={atGymToday}
-          disabled={busy || atGymToday}
-          onPress={gym}
-        />
-        <Tile icon="🏋️" label="Workout" hint="Log sets" onPress={() => openSheet('/workout')} />
-      </View>
-      <View style={styles.links}>
-        <Pressable
-          onPress={() => openTab({ pathname: '/health', params: { section: 'packs', at: String(Date.now()) } })}
-          accessibilityRole="link"
-          hitSlop={6}>
-          <ThemedText type="small" style={{ color: theme.accent }}>
-            Packs ›
-          </ThemedText>
-        </Pressable>
-        <Pressable
-          onPress={() => openTab({ pathname: '/health', params: { section: 'workouts', at: String(Date.now()) } })}
-          accessibilityRole="link"
-          hitSlop={6}>
-          <ThemedText type="small" style={{ color: theme.accent }}>
-            Workouts ›
-          </ThemedText>
-        </Pressable>
-      </View>
-      {error && (
-        <ThemedText type="small" style={{ color: theme.expense }}>
-          {error}
-        </ThemedText>
-      )}
-    </>
+    <Block
+      color={atGymToday ? theme.income : '#5E5CE6'}
+      emoji="💪"
+      title={atGymToday ? 'Gym done ✓' : busy ? 'Checking in…' : 'Gym check-in'}
+      detail={error ? 'Couldn’t save, try again' : `${thisMonth} ${thisMonth === 1 ? 'visit' : 'visits'} this month`}
+      disabled={busy || atGymToday}
+      onPress={go}
+      style={[styles.flex, styles.short]}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  section: { gap: Spacing.two },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center' },
-  openLink: { minHeight: 44, justifyContent: 'center', paddingLeft: Spacing.two },
-  tiles: { flexDirection: 'row', gap: Spacing.two },
-  tile: {
+  row: { flexDirection: 'row', gap: Spacing.two },
+  column: { flex: 1, gap: Spacing.two },
+  wide: { flex: 1.4 },
+  tall: { height: 200 },
+  mid: { height: 172 },
+  short: { height: 112 },
+  slim: { height: 56 },
+  block: {
     flex: 1,
-    minHeight: 88,
     borderRadius: Radius.large,
     borderWidth: 1.5,
-    borderColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
+    padding: Spacing.three,
     gap: 2,
-    padding: Spacing.two,
+    overflow: 'hidden',
   },
-  tileIcon: { fontSize: 24, lineHeight: 30, fontWeight: 700 },
-  prayer: { gap: Spacing.two },
-  prayerHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  statuses: { flexDirection: 'row', gap: Spacing.one },
-  status: {
-    flex: 1,
-    minHeight: 56,
-    borderRadius: Radius.medium,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
+  blockSlim: { justifyContent: 'center', paddingVertical: 0 },
+  blockTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  watermark: {
+    position: 'absolute',
+    right: -8,
+    bottom: -10,
+    fontSize: 72,
+    lineHeight: 84,
+    opacity: 0.22,
   },
-  statusIcon: { fontSize: 18, lineHeight: 22, fontWeight: 700 },
-  links: { flexDirection: 'row', gap: Spacing.four, paddingHorizontal: Spacing.one },
-  settingsRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 52 },
-  settingsIcon: { fontSize: 20 },
-  disabled: { opacity: 0.45 },
-  pressed: { opacity: 0.6 },
+  watermarkSlim: { opacity: 0 },
+  value: { fontSize: 30, lineHeight: 36, fontWeight: 800, fontVariant: ['tabular-nums'] },
+  badge: { borderRadius: 999, paddingHorizontal: Spacing.two, paddingVertical: 2 },
+  badgeText: { color: '#ffffff', fontSize: 12 },
+  pressed: { opacity: 0.75, transform: [{ scale: 0.97 }] },
 });
