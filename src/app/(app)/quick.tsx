@@ -25,6 +25,7 @@ const openTab = (href: Href) => router.dismissTo(href);
 
 /** The middle button's menu: log the everyday things in a tap or two, or jump to the full screen. */
 export default function QuickMenu() {
+  const theme = useTheme();
   return (
     <Sheet title="Quick add">
       <Section title="Money" onOpen={() => openTab('/')}>
@@ -32,6 +33,21 @@ export default function QuickMenu() {
           <Tile icon="−" tint="expense" label="Payment" onPress={() => openSheet({ pathname: '/entry', params: { type: 'expense' } })} />
           <Tile icon="＋" tint="income" label="Add money" onPress={() => openSheet({ pathname: '/entry', params: { type: 'income' } })} />
           <Tile icon="⇄" label="Move" onPress={() => openSheet({ pathname: '/entry', params: { type: 'transfer' } })} />
+        </View>
+        <View style={styles.links}>
+          <Pressable
+            onPress={() => openTab({ pathname: '/insights', params: { view: 'plan', at: String(Date.now()) } })}
+            accessibilityRole="link"
+            hitSlop={6}>
+            <ThemedText type="small" style={{ color: theme.accent }}>
+              Month plan ›
+            </ThemedText>
+          </Pressable>
+          <Pressable onPress={() => openSheet('/bill/new')} accessibilityRole="link" hitSlop={6}>
+            <ThemedText type="small" style={{ color: theme.accent }}>
+              ＋ Add a bill
+            </ThemedText>
+          </Pressable>
         </View>
       </Section>
 

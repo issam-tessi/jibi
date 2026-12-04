@@ -162,7 +162,38 @@ const V1 = `
   CREATE INDEX workout_sets_workout_idx ON workout_sets (workout_id, position);
 `;
 
-export const MIGRATIONS = [V1];
+// V2: planned bills, and payments that remember which bill they settle (so the month plan knows what's paid).
+// The transaction history triggers are rebuilt so undo/redo keeps that link.
+const TX_SNAPSHOT_V2 = (r: 'NEW' | 'OLD') =>
+  `json_object('id', ${r}.id, 'account_id', ${r}.account_id, 'category_id', ${r}.category_id, 'kind', ${r}.kind,
+    'transfer_id', ${r}.transfer_id, 'amount_cents', ${r}.amount_cents, 'occurred_on', ${r}.occurred_on,
+    'note', ${r}.note, 'created_at', ${r}.created_at, 'bill_id', ${r}.bill_id)`;
+
+const V2 = `
+  CREATE TABLE bills (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    due_day INTEGER NOT NULL CHECK (due_day BETWEEN 1 AND 31),
+    pot TEXT NOT NULL DEFAULT 'card' CHECK (pot IN ('card', 'cash')),
+    category_id TEXT REFERENCES categories (id) ON DELETE SET NULL,
+    repeat TEXT NOT NULL DEFAULT 'monthly' CHECK (repeat IN ('monthly', 'once')),
+    once_month TEXT CHECK (once_month IS NULL OR once_month GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'),
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    CHECK (repeat = 'monthly' OR once_month IS NOT NULL)
+  );
+
+  ALTER TABLE transactions ADD COLUMN bill_id TEXT REFERENCES bills (id) ON DELETE SET NULL;
+  CREATE INDEX transactions_bill_idx ON transactions (bill_id) WHERE bill_id IS NOT NULL;
+
+  DROP TRIGGER transactions_log_insert;
+  DROP TRIGGER transactions_log_update;
+  DROP TRIGGER transactions_log_delete;
+  ${historyTriggers('transactions', TX_SNAPSHOT_V2)}
+`;
+
+export const MIGRATIONS = [V1, V2];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /** Starting point for a brand-new profile (same as the old Supabase sign-up trigger). */
@@ -175,4 +206,4 @@ export const SEED = `
 
 /** Columns stored as JSON text / 0-1 integers, converted when read. */
 export const JSON_COLUMNS: Record<string, string[]> = { history: ['old_row', 'new_row'] };
-export const BOOLEAN_COLUMNS: Record<string, string[]> = { history: ['undone'] };
+export const BOOLEAN_COLUMNS: Record<string, string[]> = { history: ['undone'], bills: ['active'] };

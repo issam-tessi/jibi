@@ -231,7 +231,7 @@ async function potId(database: SQLiteDatabase, pot: string) {
 
 type Snapshot = Record<string, Primitive>;
 const SNAPSHOT_COLUMNS = {
-  transactions: ['id', 'account_id', 'category_id', 'kind', 'transfer_id', 'amount_cents', 'occurred_on', 'note', 'created_at'],
+  transactions: ['id', 'account_id', 'category_id', 'kind', 'transfer_id', 'amount_cents', 'occurred_on', 'note', 'created_at', 'bill_id'],
   categories: ['id', 'name', 'icon', 'color_slot', 'created_at'],
 } as const;
 
@@ -239,6 +239,11 @@ const SNAPSHOT_COLUMNS = {
 async function put(database: SQLiteDatabase, table: 'transactions' | 'categories', snap: Snapshot) {
   const cols = SNAPSHOT_COLUMNS[table];
   const set = cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`);
+  // A payment restored by undo/redo may point at a bill deleted since: drop the link rather than fail.
+  if (table === 'transactions' && snap.bill_id) {
+    const bill = await database.getFirstAsync('SELECT 1 FROM bills WHERE id = ?', [snap.bill_id]);
+    if (!bill) snap = { ...snap, bill_id: null };
+  }
   await database.runAsync(
     `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')}) ON CONFLICT (id) DO UPDATE SET ${set.join(', ')}`,
     cols.map((c) => snap[c] ?? null)

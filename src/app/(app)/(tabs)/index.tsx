@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { DayGroup } from '@/components/day-group';
 import { EntryRow } from '@/components/entry-row';
 import { MonthCalendar } from '@/components/month-calendar';
+import { PlanSummary } from '@/components/plan-view';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Card, SectionTitle, Segmented } from '@/components/ui';
@@ -80,6 +81,8 @@ export default function HomeScreen() {
         <ActionButton type="expense" icon="−" label="Payment" />
         <ActionButton type="transfer" icon="⇄" label="Move" />
       </View>
+
+      <PlanSummary />
 
       {error && <ThemedText type="small">{error}</ThemedText>}
 

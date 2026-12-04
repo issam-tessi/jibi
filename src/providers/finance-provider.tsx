@@ -33,6 +33,8 @@ export type EntryDraft = {
   /** New cigarette payments can record the packs they bought. */
   // Loose purchases are stored as 1 "pack" holding `cigarettes` cigarettes; prices are compared per cigarette.
   cigarettes?: { brand: string; packs: number; cigarettes: number; place: string };
+  /** The planned bill this payment settles (new payments only). */
+  billId?: string | null;
 };
 
 type Balances = Record<Pot, number> & { currency: string };
@@ -175,7 +177,7 @@ export function FinanceProvider({ children }: PropsWithChildren) {
         };
         if (existing) return run(db.from('transactions').update(fields).eq('id', existing.id));
         const cigs = draft.type === 'expense' ? draft.cigarettes : undefined;
-        if (!cigs) return run(db.from('transactions').insert({ ...fields, kind: draft.type }));
+        if (!cigs) return run(db.from('transactions').insert({ ...fields, kind: draft.type, bill_id: draft.billId ?? null }));
         return run(
           (async () => {
             const { data, error } = await db
