@@ -273,10 +273,10 @@ function BillRow({ status, fmt }: { status: BillStatus; fmt: Fmt }) {
         <Pressable
           onPress={() => router.push({ pathname: '/entry', params: { bill: bill.id } })}
           accessibilityRole="button"
-          accessibilityLabel={`Pay ${bill.name}`}
+          accessibilityLabel={`Finalize ${bill.name}`}
           style={({ pressed }) => [styles.pay, { backgroundColor: theme.accent }, pressed && styles.pressed]}>
           <ThemedText type="smallBold" style={{ color: theme.onAccent }}>
-            Paid
+            Finalize
           </ThemedText>
         </Pressable>
       )}

@@ -48,8 +48,10 @@ function BillForm({ bill }: { bill: Bill | null }) {
   const [name, setName] = useState(bill?.name ?? '');
   const [amount, setAmount] = useState(bill ? toAmountInput(bill.amount_cents, currency) : '');
   const [dueDay, setDueDay] = useState(bill?.due_day ?? now.getDate());
-  const [pot, setPot] = useState<'card' | 'cash'>(bill?.pot ?? 'card');
+  // Card or cash is picked when the payment is finalized; keep what an older payment had.
+  const pot = bill?.pot ?? 'card';
   const [categoryId, setCategoryId] = useState<string | null>(bill?.category_id ?? null);
+  const [showCategory, setShowCategory] = useState(!!bill?.category_id);
   const [repeat, setRepeat] = useState<BillRepeat>(bill?.repeat ?? 'monthly');
   const [onceMonth, setOnceMonth] = useState(bill?.once_month ?? thisMonth);
   const [saving, setSaving] = useState(false);
@@ -57,7 +59,7 @@ function BillForm({ bill }: { bill: Bill | null }) {
 
   async function save() {
     const minor = parseAmount(amount, currency);
-    if (!name.trim()) return setError('Give it a name, e.g. Rent.');
+    if (!name.trim()) return setError('Add a short description, e.g. Rent.');
     if (!minor) return setError(`Enter the amount, e.g. ${amountPlaceholder(currency).replace('0,', '450,')}`);
     setSaving(true);
     setError(null);
@@ -96,7 +98,7 @@ function BillForm({ bill }: { bill: Bill | null }) {
 
   return (
     <Sheet title={bill ? 'Edit payment' : 'New payment'}>
-      <Input placeholder="What is it? e.g. Rent, Internet" value={name} onChangeText={setName} maxLength={60} autoFocus={!bill} />
+      <Input placeholder="Description, e.g. Rent, Internet" value={name} onChangeText={setName} maxLength={60} autoFocus={!bill} />
 
       <View style={styles.amountRow}>
         <TextInput
@@ -168,22 +170,23 @@ function BillForm({ bill }: { bill: Bill | null }) {
         )}
       </View>
 
-      <View style={styles.block}>
-        <ThemedText type="smallBold">Paid with</ThemedText>
-        <Segmented
-          options={[
-            { value: 'card', label: '💳 Card' },
-            { value: 'cash', label: '💰 Cash' },
-          ]}
-          value={pot}
-          onChange={setPot}
-        />
-      </View>
+      {showCategory ? (
+        <View style={styles.block}>
+          <ThemedText type="smallBold">Category (optional)</ThemedText>
+          <CategoryPicker categories={categories} value={categoryId} onChange={setCategoryId} allowLater />
+        </View>
+      ) : (
+        <Pressable onPress={() => setShowCategory(true)} accessibilityRole="button" hitSlop={8}>
+          <ThemedText type="small" style={{ color: theme.accent }}>
+            ＋ Add a category (optional)
+          </ThemedText>
+        </Pressable>
+      )}
 
-      <View style={styles.block}>
-        <ThemedText type="smallBold">Category</ThemedText>
-        <CategoryPicker categories={categories} value={categoryId} onChange={setCategoryId} allowLater />
-      </View>
+      <ThemedText type="small" themeColor="textSecondary">
+        Nothing is taken out yet: it’s set aside in your month plan. When you actually pay it, tap Finalize in the plan
+        to take the money out and sort it.
+      </ThemedText>
 
       {error && (
         <ThemedText type="small" style={{ color: theme.expense }}>
