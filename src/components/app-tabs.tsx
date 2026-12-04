@@ -6,6 +6,7 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Logo } from '@/components/logo';
+import { scrollToTop } from '@/lib/scroll-top';
 import { HealthIcon, InsightsIcon, MoneyIcon, PrayerIcon } from '@/components/tab-icons';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -93,12 +94,17 @@ function BottomBar({ children, style, ...props }: TabListProps) {
   );
 }
 
-function Tab({ icon: Icon, label, isFocused, ...props }: TabTriggerSlotProps & { icon: Icon; label: string }) {
+function Tab({ icon: Icon, label, isFocused, onPress, ...props }: TabTriggerSlotProps & { icon: Icon; label: string }) {
   const theme = useTheme();
   const color = isFocused ? theme.accent : theme.textSecondary;
   return (
     <Pressable
       {...props}
+      onPress={(e) => {
+        // Tapping the tab you're on takes you back to the top of it.
+        if (isFocused) scrollToTop();
+        onPress?.(e);
+      }}
       accessibilityRole="tab"
       accessibilityLabel={label}
       accessibilityState={{ selected: isFocused }}

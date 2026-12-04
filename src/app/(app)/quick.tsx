@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useStatusColors, STATUSES } from '@/components/modules/prayer-module';
-import { Sheet } from '@/components/sheet';
+import { BottomSheet } from '@/components/bottom-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -43,14 +43,14 @@ function ago(iso: string) {
  */
 export default function QuickMenu() {
   return (
-    <Sheet title="Quick">
+    <BottomSheet title="Quick">
       <MoneyBlocks />
       <PlanBlocks />
-      <View style={styles.row}>
+      <View style={[styles.row, styles.mid]}>
         <SmokeBlock />
         <PrayerBlock />
       </View>
-      <View style={styles.row}>
+      <View style={[styles.row, styles.short]}>
         <GymBlock />
         <Block
           color="#0FA3B5"
@@ -58,11 +58,10 @@ export default function QuickMenu() {
           title="Log past session"
           detail="Trained without the timer?"
           onPress={() => openSheet('/workout')}
-          style={styles.short}
         />
       </View>
       <Block color="#8E8E93" emoji="⚙️" title="Settings" onPress={() => openTab('/settings')} style={styles.slim} slim />
-    </Sheet>
+    </BottomSheet>
   );
 }
 
@@ -231,7 +230,7 @@ function SmokeBlock() {
       }
       badge={left > 0 && left <= 5 ? 'Low' : undefined}
       onPress={() => openSheet('/smoke')}
-      style={[styles.flex, styles.mid]}
+      style={styles.flex}
     />
   );
 }
@@ -275,7 +274,7 @@ function PrayerBlock() {
       }
       onPress={() => openTab('/prayer')}
       onLongPress={logOnTime}
-      style={[styles.flex, styles.mid]}
+      style={styles.flex}
     />
   );
 }
@@ -301,7 +300,7 @@ function GymBlock() {
         value={formatDuration(now - new Date(active.startedAt).getTime())}
         detail={`${sets} sets · tap to continue`}
         onPress={() => openSheet('/session')}
-        style={[styles.flex, styles.short]}
+        style={styles.flex}
       />
     );
   }
@@ -312,7 +311,7 @@ function GymBlock() {
       title="Start session"
       detail={`${atGymToday ? 'Been today ✓ · ' : ''}${thisMonth} ${thisMonth === 1 ? 'visit' : 'visits'} this month`}
       onPress={() => openSheet('/session')}
-      style={[styles.flex, styles.short]}
+      style={styles.flex}
     />
   );
 }
@@ -322,10 +321,11 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: Spacing.two },
   column: { flex: 1, gap: Spacing.two },
   wide: { flex: 1.4 },
-  tall: { height: 200 },
-  mid: { height: 172 },
-  short: { height: 112 },
-  slim: { height: 56 },
+  // Rows share the sheet's height by weight, so the whole board fits on screen without scrolling.
+  tall: { flex: 2.2 },
+  mid: { flex: 1.8 },
+  short: { flex: 1.2 },
+  slim: { flex: 0, height: 52 },
   block: {
     flex: 1,
     borderRadius: Radius.large,

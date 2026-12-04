@@ -35,6 +35,7 @@ type SessionState = {
 };
 
 type SessionActions = {
+  refresh: () => Promise<void>;
   saveRoutine: (draft: RoutineDraft, id?: string) => Promise<string | null>;
   deleteRoutine: (id: string) => Promise<string | null>;
   /** Starts the clock now (and checks you in at the gym). */
@@ -85,6 +86,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
 
   const actions = useMemo<SessionActions>(
     () => ({
+      refresh: refreshRoutines,
       saveRoutine: async (draft, id) => {
         const row = { name: draft.name.trim(), emoji: draft.emoji, exercises: JSON.stringify(draft.exercises) };
         const { error } = id
