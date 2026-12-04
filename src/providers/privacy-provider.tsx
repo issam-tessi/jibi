@@ -1,22 +1,26 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, use, useCallback, useEffect, useRef, useState, type PropsWithChildren } from 'react';
-import { AppState } from 'react-native';
+import { AppState, View } from 'react-native';
 
 import { usernameFromEmail } from '@/hooks/use-app-users';
 import { biometricAvailable, enrollBiometric, forgetBiometric, verifyBiometric } from '@/lib/biometric';
 import { formatMoney } from '@/lib/money';
 import { useAuth } from '@/providers/auth-provider';
 
-/** How long balances stay visible after Face ID; 0 = until you leave the app. */
+/**
+ * How long balances stay visible once you stop using the app (any tap or scroll keeps them showing).
+ * 0 = they never hide on their own; only being away from the app for a while hides them.
+ */
 export const RELOCK_CHOICES = [
-  { minutes: 1, label: '1 min' },
   { minutes: 5, label: '5 min' },
   { minutes: 15, label: '15 min' },
-  { minutes: 0, label: 'Until I leave' },
+  { minutes: 60, label: '1 hour' },
+  { minutes: 0, label: 'Never' },
 ] as const;
-const DEFAULT_RELOCK_MINUTES = 5;
-/** Quick trips out of the app (a notification, the app switcher) don't hide the balances again. */
-const AWAY_GRACE_MS = 30 * 1000;
+const DEFAULT_RELOCK_MINUTES = 15;
+/** With "Never": how long you can be away from the app before they hide. */
+const NEVER_AWAY_MS = 15 * 60 * 1000;
+const CHECK_EVERY_MS = 10 * 1000;
 
 type Privacy = {
   /** Face ID lock is turned on for this user on this device. */
@@ -59,6 +63,9 @@ export function PrivacyProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     lockedRef.current = locked;
   }, [locked]);
+  /** Last time the app was touched (or unlocked); the timer counts from here, not from unlocking. */
+  const lastActive = useRef(Date.now());
+  const windowMs = relockMinutes ? relockMinutes * 60 * 1000 : NEVER_AWAY_MS;
 
   useEffect(() => {
     let cancelled = false;
@@ -90,9 +97,9 @@ export function PrivacyProvider({ children }: PropsWithChildren) {
     [relockKey]
   );
 
-  // Leaving the app hides the balances (so the app switcher doesn't show them). Only a real trip to the
-  // background counts: iOS also goes "inactive" for the Face ID prompt, Control Center or a notification,
-  // which used to hide them again right away. Coming back within the grace period shows them again.
+  // Leaving the app masks the balances at once (so the app switcher preview stays private), but coming back
+  // shows them again unless you've been gone longer than the chosen time. Only a real trip to the background
+  // counts: the Face ID prompt, Control Center and notifications only make iOS "inactive".
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (!enabled) return;
@@ -103,25 +110,30 @@ export function PrivacyProvider({ children }: PropsWithChildren) {
       } else if (state === 'active' && awaySince.current !== null) {
         const away = Date.now() - awaySince.current;
         awaySince.current = null;
-        if (hiddenForAway.current && away < AWAY_GRACE_MS) setLocked(false);
+        if (hiddenForAway.current && away < windowMs) {
+          lastActive.current = Date.now();
+          setLocked(false);
+        }
         hiddenForAway.current = false;
       }
     });
     return () => sub.remove();
-  }, [enabled]);
+  }, [enabled, windowMs]);
 
-  // ...and after the chosen time since unlocking.
+  // While shown: hide once the app hasn't been touched for the chosen time ("Never" doesn't).
   useEffect(() => {
-    if (!enabled || locked || !unlockedAt || !relockMinutes) return;
-    const left = unlockedAt + relockMinutes * 60 * 1000 - Date.now();
-    const timer = setTimeout(lock, Math.max(0, left));
-    return () => clearTimeout(timer);
-  }, [enabled, locked, unlockedAt, relockMinutes, lock]);
+    if (!enabled || locked || !relockMinutes) return;
+    const id = setInterval(() => {
+      if (Date.now() - lastActive.current >= windowMs) setLocked(true);
+    }, CHECK_EVERY_MS);
+    return () => clearInterval(id);
+  }, [enabled, locked, relockMinutes, windowMs, unlockedAt]);
 
   const unlock = useCallback(async () => {
     if (!enabled) return true;
     const ok = await verifyBiometric(userId);
     if (ok) {
+      lastActive.current = Date.now();
       setLocked(false);
       setUnlockedAt(Date.now());
     }
@@ -149,7 +161,12 @@ export function PrivacyProvider({ children }: PropsWithChildren) {
   }, [userId, settingKey]);
 
   return (
-    <PrivacyContext value={{ enabled, locked, available, relockMinutes, setRelockMinutes, unlock, lock, enable, disable }}>{children}</PrivacyContext>
+    <PrivacyContext value={{ enabled, locked, available, relockMinutes, setRelockMinutes, unlock, lock, enable, disable }}>
+      {/* Any touch counts as using the app (it only reads, never claims the touch). */}
+      <View style={{ flex: 1 }} onTouchStart={() => (lastActive.current = Date.now())}>
+        {children}
+      </View>
+    </PrivacyContext>
   );
 }
 

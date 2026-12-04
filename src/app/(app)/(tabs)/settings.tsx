@@ -130,7 +130,7 @@ function PrivacySetting() {
             <ThemedText type="smallBold">👁️ Hide balances with Face ID</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               {available
-                ? 'Hides your Card, Cash and Savings totals until you tap the eye. Hides again when you leave the app for more than 30 seconds.'
+                ? 'Hides your Card, Cash and Savings totals until you tap the eye. They hide again only after you stop using the app for the time below.'
                 : 'This device or browser doesn’t support Face ID / fingerprint unlock.'}
             </ThemedText>
           </View>
@@ -145,7 +145,7 @@ function PrivacySetting() {
         {enabled && (
           <View style={styles.relock}>
             <ThemedText type="small" themeColor="textSecondary">
-              Keep balances visible for
+              Hide again after not using the app for
             </ThemedText>
             <Segmented
               options={RELOCK_CHOICES.map((c) => ({ value: String(c.minutes), label: c.label }))}
