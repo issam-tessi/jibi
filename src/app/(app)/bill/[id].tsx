@@ -16,6 +16,10 @@ import { useFinance } from '@/providers/finance-provider';
 import { usePlan } from '@/providers/plan-provider';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const WEEKDAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+/** Monday = 0 … Sunday = 6. */
+const weekday = (y: number, m0: number, d: number) => (new Date(y, m0, d).getDay() + 6) % 7;
 
 /** Create (`/bill/new`) or edit a planned payment. */
 export default function BillScreen() {
@@ -24,8 +28,8 @@ export default function BillScreen() {
   const bill = id === 'new' ? null : bills.find((b) => b.id === id);
   if (id !== 'new' && !bill) {
     return (
-      <Sheet title="Bill">
-        <ThemedText themeColor="textSecondary">This bill no longer exists.</ThemedText>
+      <Sheet title="Payment">
+        <ThemedText themeColor="textSecondary">This payment no longer exists.</ThemedText>
       </Sheet>
     );
   }
@@ -58,7 +62,7 @@ function BillForm({ bill }: { bill: Bill | null }) {
     setSaving(true);
     setError(null);
     const err = await saveBill(
-      { name, amount_cents: minor, due_day: dueDay, pot, category_id: categoryId, repeat, once_month: repeat === 'once' ? onceMonth : null },
+      { name, amount_cents: minor, due_day: repeat === 'once' ? shownDue : dueDay, pot, category_id: categoryId, repeat, once_month: repeat === 'once' ? onceMonth : null },
       bill?.id
     );
     setSaving(false);
@@ -68,7 +72,7 @@ function BillForm({ bill }: { bill: Bill | null }) {
 
   async function remove() {
     if (!bill) return;
-    if (!(await confirmAction(`Remove “${bill.name}”?`, 'It won’t be planned any more. Payments you already made stay.', 'Remove'))) return;
+    if (!(await confirmAction(`Remove “${bill.name}”?`, 'It won’t be planned any more. What you already paid stays.', 'Remove'))) return;
     const err = await deleteBill(bill.id);
     if (err) return setError(err);
     router.back();
@@ -79,8 +83,19 @@ function BillForm({ bill }: { bill: Bill | null }) {
     return `${MONTHS[m - 1]} ${y}`;
   };
 
+  // The calendar shows the month it's due in (just once) or this month (every month), with real weekdays.
+  const shownMonth = repeat === 'once' && (onceMonth === thisMonth || onceMonth === nextMonth) ? onceMonth : thisMonth;
+  const [calY, calM] = shownMonth.split('-').map(Number);
+  const monthDays = new Date(calY, calM, 0).getDate();
+  const dayCount = repeat === 'once' ? monthDays : 31;
+  const lead = weekday(calY, calM - 1, 1);
+  const shownDue = Math.min(dueDay, dayCount);
+  const dueWeekday = WEEKDAYS_LONG[weekday(calY, calM - 1, Math.min(dueDay, monthDays))];
+  const dueTitle =
+    repeat === 'once' ? `Due on ${dueWeekday} the ${ordinal(shownDue)}` : `Due on the ${ordinal(dueDay)} · ${dueWeekday} in ${MONTHS[calM - 1]}`;
+
   return (
-    <Sheet title={bill ? 'Edit bill' : 'New bill'}>
+    <Sheet title={bill ? 'Edit payment' : 'New payment'}>
       <Input placeholder="What is it? e.g. Rent, Internet" value={name} onChangeText={setName} maxLength={60} autoFocus={!bill} />
 
       <View style={styles.amountRow}>
@@ -116,26 +131,37 @@ function BillForm({ bill }: { bill: Bill | null }) {
       )}
 
       <View style={styles.block}>
-        <ThemedText type="smallBold">Due on the {ordinal(dueDay)}</ThemedText>
+        <ThemedText type="smallBold">{dueTitle}</ThemedText>
         <View style={styles.days}>
-          {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
-            const selected = d === dueDay;
+          {WEEKDAYS.map((w) => (
+            <View key={w} style={styles.cell}>
+              <ThemedText type="small" themeColor="textSecondary">
+                {w}
+              </ThemedText>
+            </View>
+          ))}
+          {Array.from({ length: lead }, (_, i) => (
+            <View key={`pad${i}`} style={styles.cell} />
+          ))}
+          {Array.from({ length: dayCount }, (_, i) => i + 1).map((d) => {
+            const selected = d === shownDue;
             return (
-              <Pressable
-                key={d}
-                onPress={() => setDueDay(d)}
-                accessibilityRole="button"
-                accessibilityLabel={`Due on the ${ordinal(d)}`}
-                accessibilityState={{ selected }}
-                style={[styles.day, { backgroundColor: selected ? theme.accent : theme.backgroundElement }]}>
-                <ThemedText type="small" style={{ color: selected ? theme.onAccent : theme.text }}>
-                  {d}
-                </ThemedText>
-              </Pressable>
+              <View key={d} style={styles.cell}>
+                <Pressable
+                  onPress={() => setDueDay(d)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Due on the ${ordinal(d)}`}
+                  accessibilityState={{ selected }}
+                  style={[styles.day, { backgroundColor: selected ? theme.accent : theme.backgroundElement }]}>
+                  <ThemedText type="small" style={{ color: selected ? theme.onAccent : theme.text }}>
+                    {d}
+                  </ThemedText>
+                </Pressable>
+              </View>
             );
           })}
         </View>
-        {dueDay > 28 && (
+        {repeat === 'monthly' && dueDay > 28 && (
           <ThemedText type="small" themeColor="textSecondary">
             In shorter months it’s due on the last day.
           </ThemedText>
@@ -164,8 +190,8 @@ function BillForm({ bill }: { bill: Bill | null }) {
           {error}
         </ThemedText>
       )}
-      <Button title={saving ? 'Saving…' : bill ? 'Save' : 'Add bill'} disabled={saving} onPress={save} />
-      {bill && <Button title="Remove bill" variant="danger" onPress={remove} />}
+      <Button title={saving ? 'Saving…' : bill ? 'Save' : 'Add payment'} disabled={saving} onPress={save} />
+      {bill && <Button title="Remove payment" variant="danger" onPress={remove} />}
     </Sheet>
   );
 }
@@ -184,6 +210,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   block: { gap: Spacing.two },
-  days: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  days: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 },
+  cell: { width: `${100 / 7}%`, alignItems: 'center', justifyContent: 'center' },
   day: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 });

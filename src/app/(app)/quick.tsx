@@ -45,7 +45,7 @@ export default function QuickMenu() {
           </Pressable>
           <Pressable onPress={() => openSheet('/bill/new')} accessibilityRole="link" hitSlop={6}>
             <ThemedText type="small" style={{ color: theme.accent }}>
-              ＋ Add a bill
+              ＋ Add a payment
             </ThemedText>
           </Pressable>
         </View>
