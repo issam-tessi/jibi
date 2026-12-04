@@ -11,7 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { confirmAction } from '@/lib/confirm';
 import { useAuth } from '@/providers/auth-provider';
 import { usePreferences } from '@/providers/preferences-provider';
-import { usePrivacy } from '@/providers/privacy-provider';
+import { RELOCK_CHOICES, usePrivacy } from '@/providers/privacy-provider';
 
 export default function SettingsScreen() {
   const { session, signOut } = useAuth();
@@ -109,7 +109,7 @@ function Setting({ label, hint, children }: { label: string; hint?: string; chil
 
 function PrivacySetting() {
   const theme = useTheme();
-  const { enabled, locked, available, enable, disable, lock } = usePrivacy();
+  const { enabled, locked, available, enable, disable, lock, relockMinutes, setRelockMinutes } = usePrivacy();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -130,7 +130,7 @@ function PrivacySetting() {
             <ThemedText type="smallBold">👁️ Hide balances with Face ID</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               {available
-                ? 'Hides your Card, Cash and Savings totals until you tap the eye. Hides again when you leave the app.'
+                ? 'Hides your Card, Cash and Savings totals until you tap the eye. Hides again when you leave the app for more than 30 seconds.'
                 : 'This device or browser doesn’t support Face ID / fingerprint unlock.'}
             </ThemedText>
           </View>
@@ -142,6 +142,18 @@ function PrivacySetting() {
             accessibilityLabel="Hide balances with Face ID"
           />
         </View>
+        {enabled && (
+          <View style={styles.relock}>
+            <ThemedText type="small" themeColor="textSecondary">
+              Keep balances visible for
+            </ThemedText>
+            <Segmented
+              options={RELOCK_CHOICES.map((c) => ({ value: String(c.minutes), label: c.label }))}
+              value={String(relockMinutes)}
+              onChange={(v) => setRelockMinutes(Number(v))}
+            />
+          </View>
+        )}
         {enabled && !locked && <Button title="Hide balances now" variant="secondary" onPress={lock} />}
         {message && (
           <ThemedText type="small" style={{ color: theme.expense }}>
@@ -155,6 +167,7 @@ function PrivacySetting() {
 
 const styles = StyleSheet.create({
   section: { gap: Spacing.three },
+  relock: { gap: Spacing.two },
   setting: { gap: Spacing.two },
   settingHeader: { gap: Spacing.half },
   settingText: { flex: 1, gap: Spacing.half },
