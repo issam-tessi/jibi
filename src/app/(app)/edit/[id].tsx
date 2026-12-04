@@ -11,7 +11,7 @@ import { Button } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { formatDay } from '@/lib/dates';
 import { db } from '@/lib/db';
-import { useFinance, type Entry, type EntryRow } from '@/providers/finance-provider';
+import { subcategoriesOf, useFinance, type Entry, type EntryRow } from '@/providers/finance-provider';
 import { useMoneyFormat } from '@/providers/privacy-provider';
 
 export default function EditEntryScreen() {
@@ -57,6 +57,7 @@ function QuickSort({ entry }: { entry: Entry }) {
   const present = useEntryPresentation()(entry);
   const fmt = useMoneyFormat(balances.currency);
   const [editing, setEditing] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (editing) return <FullEdit entry={entry} />;
@@ -74,8 +75,11 @@ function QuickSort({ entry }: { entry: Entry }) {
       <ThemedText type="smallBold">What was it for?</ThemedText>
       <CategoryPicker
         categories={categories}
-        value={null}
+        value={picked}
         onChange={async (categoryId) => {
+          // A category with subcategories opens its chips first; tapping one (or "All …") sorts it.
+          const hasSubs = !!categoryId && subcategoriesOf(categories, categoryId).length > 0;
+          if (hasSubs && picked !== categoryId) return setPicked(categoryId);
           const err = await categorize(entry.id, categoryId);
           if (err) setError(err);
           else router.back();
