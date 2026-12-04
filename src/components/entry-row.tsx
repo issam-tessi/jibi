@@ -39,7 +39,7 @@ export function useEntryPresentation() {
 export function EntryRow({ entry, onPress }: { entry: Entry; onPress?: () => void }) {
   const theme = useTheme();
   const { balances } = useFinance();
-  const fmt = useMoneyFormat(balances.currency);
+  const fmt = useMoneyFormat(balances.currency, { spending: true });
   const present = useEntryPresentation()(entry);
   const amount = Math.abs(entry.amount_cents);
   const sign = entry.kind === 'income' ? '+' : entry.kind === 'expense' ? '−' : '';

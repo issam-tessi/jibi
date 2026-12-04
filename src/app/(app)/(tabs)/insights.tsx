@@ -13,7 +13,7 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useCategoryColor, useTheme } from '@/hooks/use-theme';
 import type { Database } from '@/lib/database.types';
 import { formatDay, formatMonth, monthRange, toISODate, today } from '@/lib/dates';
-import { useMoneyFormat } from '@/providers/privacy-provider';
+import { useMoneyFormat, usePrivacy } from '@/providers/privacy-provider';
 import { db } from '@/lib/db';
 import { rootCategoryId, subcategoriesOf, topCategories, useFinance } from '@/providers/finance-provider';
 
@@ -24,7 +24,32 @@ type Slice = { key: string; name: string; icon: string; color: string; value: nu
 
 const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
+/** Insights are built from your balances, so the whole tab stays behind the privacy lock. */
 export default function InsightsScreen() {
+  const { enabled, locked, unlock } = usePrivacy();
+  const theme = useTheme();
+  if (enabled && locked) {
+    return (
+      <Screen title="Insights">
+        <Card style={styles.lockedCard}>
+          <ThemedText style={styles.lockedIcon}>🙈</ThemedText>
+          <ThemedText type="headline">Insights are hidden</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.lockedText}>
+            Your plan, trends and charts show how much you have, so they stay hidden with your balances.
+          </ThemedText>
+          <Pressable onPress={unlock} accessibilityRole="button" style={[styles.unlock, { backgroundColor: theme.accent }]}>
+            <ThemedText type="smallBold" style={{ color: theme.onAccent }}>
+              Show with Face ID
+            </ThemedText>
+          </Pressable>
+        </Card>
+      </Screen>
+    );
+  }
+  return <InsightsContent />;
+}
+
+function InsightsContent() {
   const theme = useTheme();
   const colorFor = useCategoryColor();
   const { categories, balances, activity, withCategories } = useFinance();
@@ -438,6 +463,10 @@ function CategoryBar({ slice, share, amount, format }: { slice: Slice; share: nu
 }
 
 const styles = StyleSheet.create({
+  lockedCard: { alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.five },
+  lockedIcon: { fontSize: 40, lineHeight: 48 },
+  lockedText: { textAlign: 'center' },
+  unlock: { borderRadius: 999, paddingHorizontal: Spacing.four, paddingVertical: Spacing.three, marginTop: Spacing.two },
   capitalize: { textTransform: 'capitalize' },
   monthRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   monthLabel: { flex: 1, textAlign: 'center', fontSize: 17, textTransform: 'capitalize' },

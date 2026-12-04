@@ -22,7 +22,7 @@ export function PacksModule() {
   const { stock, packs, smokes, error } = useCigarettes();
   const { categories, balances, createCategory } = useFinance();
   const cigCategory = categories.find(isCigaretteCategory);
-  const fmt = useMoneyFormat(balances.currency);
+  const fmt = useMoneyFormat(balances.currency, { spending: true });
 
   const buyPack = () =>
     cigCategory

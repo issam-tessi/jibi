@@ -55,7 +55,7 @@ export default function EditEntryScreen() {
 function QuickSort({ entry }: { entry: Entry }) {
   const { categories, balances, categorize } = useFinance();
   const present = useEntryPresentation()(entry);
-  const fmt = useMoneyFormat(balances.currency);
+  const fmt = useMoneyFormat(balances.currency, { spending: true });
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

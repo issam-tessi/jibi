@@ -179,8 +179,13 @@ export function usePrivacy() {
 /** Placeholder shown instead of an amount while locked. */
 export const MASKED = '•••••';
 
-/** Money formatter that respects the privacy lock: every amount becomes "••••• DT" while balances are hidden. */
-export function useMoneyFormat(currency: string) {
+/**
+ * Money formatter that respects the privacy lock: amounts become "••••• DT" while balances are hidden.
+ * Pass `{ spending: true }` for individual payments and day totals (what you spent today, yesterday…):
+ * those stay readable; only balances and everything derived from them (plans, insights) are hidden.
+ */
+export function useMoneyFormat(currency: string, opts?: { spending?: boolean }) {
   const { locked } = usePrivacy();
-  return (minor: number) => (locked ? `${MASKED} DT` : formatMoney(minor, currency));
+  const hide = locked && !opts?.spending;
+  return (minor: number) => (hide ? `${MASKED} DT` : formatMoney(minor, currency));
 }
