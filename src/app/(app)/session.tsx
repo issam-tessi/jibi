@@ -1,17 +1,20 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
+import { ExercisePicker } from '@/components/exercise-picker';
+import { SetInput, fieldsFrom, parseFields, type SetFields } from '@/components/set-input';
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Chip, Input } from '@/components/ui';
+import { Button, Card, Input } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmAction } from '@/lib/confirm';
 import { formatDay, toISODate } from '@/lib/dates';
-import { ALL_EXERCISES, exerciseHistory, formatDuration, formatKg, formatSet, oneRepMax } from '@/lib/workouts';
-import { useSession, type ActiveSession, type LiveExercise, type Routine } from '@/providers/session-provider';
+import { describeSet, describeTarget, e1rmOf, formatKg, isValidSet } from '@/lib/exercises';
+import { exerciseHistory, formatDuration } from '@/lib/workouts';
+import { originOf, useSession, type ActiveSession, type LiveExercise, type Routine } from '@/providers/session-provider';
 import { useWorkouts } from '@/providers/workout-provider';
 
 /** Seconds of rest before the next set is "ready". */
@@ -23,7 +26,7 @@ const hhmm = (iso: string) => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 const volumeOf = (exercises: LiveExercise[]) =>
-  exercises.reduce((sum, e) => sum + e.sets.reduce((s, x) => s + (x.weight ?? 0) * x.reps, 0), 0);
+  exercises.reduce((sum, e) => sum + e.sets.reduce((s, x) => s + (x.weight ?? 0) * (x.reps ?? 0), 0), 0);
 const fmtVolume = (kg: number) => (kg >= 1000 ? `${(kg / 1000).toFixed(1)} t` : `${Math.round(kg)} kg`);
 
 /**
@@ -97,12 +100,12 @@ function StartSession() {
           {error}
         </ThemedText>
       )}
-      <Pressable onPress={() => router.replace({ pathname: '/routine/[id]', params: { id: 'new' } })} hitSlop={8} style={styles.center}>
+      <Pressable onPress={() => router.push({ pathname: '/routine/[id]', params: { id: 'new' } })} hitSlop={8} style={styles.center}>
         <ThemedText type="smallBold" style={{ color: theme.accent }}>
           ＋ New routine
         </ThemedText>
       </Pressable>
-      <Pressable onPress={() => router.replace('/workout')} hitSlop={8} style={styles.center}>
+      <Pressable onPress={() => router.push('/workout')} hitSlop={8} style={styles.center}>
         <ThemedText type="small" style={{ color: theme.accent }}>
           Already trained? Log a past session ›
         </ThemedText>
@@ -204,32 +207,32 @@ function RestPill({ since, now }: { since: string; now: number }) {
   );
 }
 
-/** The exercise you're on: last time, the sets so far, and big steppers to log the next one. */
+/** The exercise you're on: last time, the sets so far, and the right inputs to log the next one. */
 function FocusCard({ session, index }: { session: ActiveSession; index: number }) {
   const theme = useTheme();
   const { workouts } = useWorkouts();
-  const { logSet, removeSet, update } = useSession();
+  const { logSet, removeSet, update, kindOf } = useSession();
   const exercise = session.exercises[index];
+  const kind = kindOf(exercise.name);
   const history = useMemo(() => exerciseHistory(workouts, exercise.name), [workouts, exercise.name]);
 
   // Start from this session's last set, else what you did last time, else the routine's target.
-  const seed = exercise.sets.at(-1) ?? (history.last[0] ? { weight: history.last[0].weight_kg, reps: history.last[0].reps } : null);
-  const [weight, setWeight] = useState(seed?.weight != null ? String(seed.weight) : '');
-  const [reps, setReps] = useState(String(seed?.reps ?? exercise.target?.reps ?? 10));
+  const seed = exercise.sets.at(-1) ?? history.last[0] ?? null;
+  const [fields, setFields] = useState<SetFields>(() => fieldsFrom(seed, kind, exercise.target));
   const [pr, setPr] = useState(false);
 
-  const kg = weight.trim() ? Number(weight.replace(',', '.')) : null;
-  const n = Number(reps);
-  const valid = Number.isInteger(n) && n > 0 && (kg === null || (Number.isFinite(kg) && kg >= 0));
+  const set = parseFields(fields, kind);
+  const valid = isValidSet(set, kind);
   const target = exercise.target;
-  const done = target ? exercise.sets.length >= target.sets : false;
-  const next = session.exercises.findIndex((e, i) => i > index && (!e.target || e.sets.length < e.target.sets));
+  const targetSets = target ? (kind === 'cardio' ? 1 : target.sets) : 0;
+  const done = target ? exercise.sets.length >= targetSets : false;
+  const next = session.exercises.findIndex((e, i) => i > index && (!e.target || e.sets.length < (kindOf(e.name) === 'cardio' ? 1 : e.target.sets)));
   const nextIndex = next >= 0 ? next : index + 1 < session.exercises.length ? index + 1 : -1;
 
   // A set is a PR when its estimated 1RM beats everything before it (history and earlier sets today).
   let best = history.best;
   const prs = exercise.sets.map((s) => {
-    const e1 = s.weight ? oneRepMax(s.weight, s.reps) : 0;
+    const e1 = e1rmOf(s);
     const isPr = e1 > 0 && e1 > best && history.best > 0;
     best = Math.max(best, e1);
     return isPr;
@@ -237,26 +240,20 @@ function FocusCard({ session, index }: { session: ActiveSession; index: number }
 
   function log() {
     if (!valid) return;
-    const e1 = kg ? oneRepMax(kg, n) : 0;
-    setPr(e1 > best && history.best > 0);
-    logSet(index, { weight: kg, reps: n });
+    const e1 = e1rmOf(set);
+    setPr(e1 > 0 && e1 > best && history.best > 0);
+    logSet(index, set);
   }
-
-  const step = (v: string, d: number, min = 0) => {
-    const cur = Number(v.replace(',', '.')) || 0;
-    const r = Math.max(min, Math.round((cur + d) * 100) / 100);
-    return String(r);
-  };
 
   return (
     <Card style={styles.focus}>
       <View style={styles.focusHead}>
         <View style={styles.flex}>
-          <ThemedText type="title3" numberOfLines={1}>
+          <ThemedText type="title3" numberOfLines={2}>
             {exercise.name}
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            {target ? `Target ${target.sets} × ${target.reps}` : 'Free sets'}
+            {target ? `Target ${describeTarget(target, kind)}` : 'Not in the routine'}
             {history.best ? ` · best 1RM ≈ ${formatKg(Math.round(history.best))}` : ''}
           </ThemedText>
         </View>
@@ -269,22 +266,19 @@ function FocusCard({ session, index }: { session: ActiveSession; index: number }
             });
           }}
           hitSlop={8}
-          accessibilityLabel={`Remove ${exercise.name}`}>
+          accessibilityLabel={`Remove ${exercise.name} from this workout`}>
           <ThemedText type="small" themeColor="textMuted">
             Remove
           </ThemedText>
         </Pressable>
       </View>
 
-      {target && (
+      {targetSets > 0 && (
         <View style={styles.dots}>
-          {Array.from({ length: Math.max(target.sets, exercise.sets.length) }, (_, i) => (
+          {Array.from({ length: Math.max(targetSets, exercise.sets.length) }, (_, i) => (
             <View
               key={i}
-              style={[
-                styles.dot,
-                { backgroundColor: i < exercise.sets.length ? (i >= target.sets ? theme.savings : theme.income) : theme.backgroundSelected },
-              ]}
+              style={[styles.dot, { backgroundColor: i < exercise.sets.length ? (i >= targetSets ? theme.savings : theme.income) : theme.backgroundSelected }]}
             />
           ))}
         </View>
@@ -295,7 +289,7 @@ function FocusCard({ session, index }: { session: ActiveSession; index: number }
           <ThemedText type="small" themeColor="textSecondary">
             Last time{history.lastAt ? ` (${formatDay(toISODate(new Date(history.lastAt)))})` : ''}
           </ThemedText>
-          <ThemedText type="smallBold">{history.last.map((s) => formatSet(s.weight_kg, s.reps)).join('  ·  ')}</ThemedText>
+          <ThemedText type="smallBold">{history.last.map((s) => describeSet(s, kind, exercise.name)).join('  ·  ')}</ThemedText>
         </View>
       )}
 
@@ -307,7 +301,7 @@ function FocusCard({ session, index }: { session: ActiveSession; index: number }
             </ThemedText>
           </View>
           <ThemedText type="headline" style={styles.flex}>
-            {formatSet(s.weight, s.reps)}
+            {describeSet(s, kind, exercise.name)}
             {prs[si] ? '  🏆' : ''}
           </ThemedText>
           <ThemedText type="small" themeColor="textMuted">
@@ -325,19 +319,16 @@ function FocusCard({ session, index }: { session: ActiveSession; index: number }
         </View>
       )}
 
-      <View style={styles.steppers}>
-        <Stepper label="kg" value={weight} onChange={setWeight} onMinus={() => setWeight(step(weight, -2.5))} onPlus={() => setWeight(step(weight, 2.5))} decimal placeholder="body" />
-        <Stepper label="reps" value={reps} onChange={(v) => setReps(v.replace(/\D/g, ''))} onMinus={() => setReps(step(reps, -1, 1))} onPlus={() => setReps(step(reps, 1, 1))} />
-      </View>
+      <SetInput kind={kind} name={exercise.name} value={fields} onChange={setFields} />
 
       <Pressable
         onPress={log}
         disabled={!valid}
         accessibilityRole="button"
         style={({ pressed }) => [styles.logBtn, { backgroundColor: theme.income }, !valid && styles.disabled, pressed && styles.pressed]}>
-        <ThemedText style={styles.logText}>
-          ✓ Log set {exercise.sets.length + 1}
-          {valid ? `  ·  ${formatSet(kg, n)}` : ''}
+        <ThemedText style={styles.logText} numberOfLines={1} adjustsFontSizeToFit>
+          ✓ {kind === 'cardio' ? 'Log it' : `Log set ${exercise.sets.length + 1}`}
+          {valid ? `  ·  ${describeSet(set, kind, exercise.name)}` : ''}
         </ThemedText>
       </Pressable>
 
@@ -352,78 +343,18 @@ function FocusCard({ session, index }: { session: ActiveSession; index: number }
   );
 }
 
-function Stepper({
-  label,
-  value,
-  onChange,
-  onMinus,
-  onPlus,
-  decimal,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  onMinus: () => void;
-  onPlus: () => void;
-  decimal?: boolean;
-  placeholder?: string;
-}) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.stepper, { backgroundColor: theme.backgroundElement }]}>
-      <Pressable onPress={onMinus} accessibilityRole="button" accessibilityLabel={`Less ${label}`} style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}>
-        <ThemedText style={styles.stepSign}>−</ThemedText>
-      </Pressable>
-      <View style={styles.stepMid}>
-        <TextInput
-          value={value}
-          onChangeText={onChange}
-          placeholder={placeholder}
-          placeholderTextColor={theme.textMuted}
-          keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
-          selectTextOnFocus
-          accessibilityLabel={label}
-          style={[styles.stepInput, { color: theme.text }]}
-        />
-        <ThemedText type="small" themeColor="textSecondary">
-          {label}
-        </ThemedText>
-      </View>
-      <Pressable onPress={onPlus} accessibilityRole="button" accessibilityLabel={`More ${label}`} style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}>
-        <ThemedText style={styles.stepSign}>＋</ThemedText>
-      </Pressable>
-    </View>
-  );
-}
-
 function AddExercise({ onAdded }: { onAdded: () => void }) {
-  const { workouts } = useWorkouts();
   const { active, addExercise } = useSession();
-  const [name, setName] = useState('');
-  const taken = new Set(active?.exercises.map((e) => e.name.toLowerCase()));
-  const recent = [...new Set(workouts.flatMap((w) => w.sets.map((s) => s.exercise)))];
-  const q = name.trim().toLowerCase();
-  const suggestions = [...new Set([...recent, ...ALL_EXERCISES])]
-    .filter((n) => !taken.has(n.toLowerCase()) && (!q || n.toLowerCase().includes(q)))
-    .slice(0, 16);
-
-  const add = (n: string) => {
-    addExercise(n);
-    setName('');
-    onAdded();
-  };
-
   return (
     <Card style={styles.focus}>
-      <ThemedText type="headline">Add an exercise</ThemedText>
-      <Input placeholder="Search or type a new one…" value={name} onChangeText={setName} maxLength={60} returnKeyType="done" onSubmitEditing={() => add(name)} autoFocus={false} />
-      <View style={styles.chips}>
-        {q && !suggestions.some((s) => s.toLowerCase() === q) && <Chip label={`＋ ${name.trim()}`} selected onPress={() => add(name)} />}
-        {suggestions.map((n) => (
-          <Chip key={n} label={n} selected={false} onPress={() => add(n)} />
-        ))}
-      </View>
+      <ThemedText type="headline">Add an exercise to this workout</ThemedText>
+      <ExercisePicker
+        exclude={active?.exercises.map((e) => e.name) ?? []}
+        onPick={(n) => {
+          addExercise(n);
+          onAdded();
+        }}
+      />
     </Card>
   );
 }
@@ -433,23 +364,26 @@ function AddExercise({ onAdded }: { onAdded: () => void }) {
 function Summary({ session, onBack }: { session: ActiveSession; onBack: () => void }) {
   const theme = useTheme();
   const { workouts } = useWorkouts();
-  const { finish, discard, update, saveRoutine, routines } = useSession();
+  const { finish, discard, update, saveRoutine, routines, kindOf } = useSession();
   const [saving, setSaving] = useState(false);
   const [savedRoutine, setSavedRoutine] = useState(false);
+  const [updateRoutine, setUpdateRoutine] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endedAt = useMemo(() => Date.now(), []);
   const done = session.exercises.filter((e) => e.sets.length);
   const sets = done.reduce((n, e) => n + e.sets.length, 0);
+  const routine = routines.find((r) => r.id === session.routineId);
+  const origin = originOf(routine, done.map((e) => e.name));
   const prCount = done.filter((e) => {
     const best = exerciseHistory(workouts, e.name).best;
-    return best > 0 && e.sets.some((s) => s.weight && oneRepMax(s.weight, s.reps) > best);
+    return best > 0 && e.sets.some((s) => e1rmOf(s) > best);
   }).length;
 
   async function save() {
     if (!sets) return setError('Log at least one set, or discard the session.');
     setSaving(true);
     setError(null);
-    const err = await finish();
+    const err = await finish({ updateRoutine });
     setSaving(false);
     if (err) return setError(err);
     router.back();
@@ -466,11 +400,26 @@ function Summary({ session, onBack }: { session: ActiveSession; onBack: () => vo
     const err = await saveRoutine({
       name: routines.some((r) => r.name === name) ? `${name} (2)` : name,
       emoji: '⭐',
-      exercises: done.map((e) => ({ name: e.name, sets: e.sets.length, reps: e.sets.at(-1)?.reps ?? 10 })),
+      exercises: done.map((e) => {
+        const last = e.sets.at(-1);
+        const kind = kindOf(e.name);
+        return kind === 'cardio'
+          ? { name: e.name, sets: 1, reps: 1, minutes: Math.max(1, Math.round((last?.seconds ?? 1200) / 60)) }
+          : kind === 'timed'
+            ? { name: e.name, sets: e.sets.length, reps: 1, seconds: last?.seconds ?? 45 }
+            : { name: e.name, sets: e.sets.length, reps: last?.reps ?? 10 };
+      }),
     });
     if (err) setError(err);
     else setSavedRoutine(true);
   }
+
+  const originLine =
+    origin === 'routine'
+      ? `${routine?.emoji} ${routine?.name} — done as planned`
+      : origin === 'modified'
+        ? `${routine?.emoji} Based on ${routine?.name}, with changes`
+        : '✨ Custom workout';
 
   return (
     <Sheet title="Session done" closeLabel="Close">
@@ -478,7 +427,7 @@ function Summary({ session, onBack }: { session: ActiveSession; onBack: () => vo
         <ThemedText style={styles.bigEmoji}>{prCount ? '🏆' : '💪'}</ThemedText>
         <ThemedText style={[styles.timer, { color: theme.heroText }]}>{formatDuration(endedAt - new Date(session.startedAt).getTime())}</ThemedText>
         <ThemedText type="small" style={{ color: theme.heroTextSecondary }}>
-          {hhmm(session.startedAt)} → {hhmm(new Date(endedAt).toISOString())}
+          {hhmm(session.startedAt)} → {hhmm(new Date(endedAt).toISOString())} · {originLine}
         </ThemedText>
       </View>
 
@@ -502,15 +451,29 @@ function Summary({ session, onBack }: { session: ActiveSession; onBack: () => vo
         <Card style={styles.focus}>
           {done.map((e) => (
             <View key={e.name} style={styles.summaryRow}>
-              <ThemedText type="smallBold" style={styles.flex} numberOfLines={1}>
+              <ThemedText type="smallBold" style={styles.flex} numberOfLines={2}>
                 {e.name}
+                {routine && !routine.exercises.some((x) => x.name.toLowerCase() === e.name.toLowerCase()) ? (
+                  <ThemedText type="small" style={{ color: theme.savings }}>
+                    {'  '}new
+                  </ThemedText>
+                ) : null}
               </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary" style={styles.summarySets} numberOfLines={2}>
-                {e.sets.map((s) => formatSet(s.weight, s.reps)).join(' · ')}
+              <ThemedText type="small" themeColor="textSecondary" style={styles.summarySets} numberOfLines={3}>
+                {e.sets.map((s) => describeSet(s, kindOf(e.name), e.name)).join(' · ')}
               </ThemedText>
             </View>
           ))}
         </Card>
+      )}
+
+      {origin === 'modified' && routine && (
+        <View style={[styles.switchRow, { backgroundColor: theme.backgroundElement }]}>
+          <ThemedText type="small" style={styles.flex}>
+            Also update the {routine.name} routine to these exercises
+          </ThemedText>
+          <Switch value={updateRoutine} onValueChange={setUpdateRoutine} trackColor={{ true: theme.accent }} />
+        </View>
       )}
 
       <Input placeholder="How did it go? (optional)" value={session.note} onChangeText={(note) => update((s) => ({ ...s, note }))} maxLength={280} />
@@ -542,7 +505,6 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', paddingVertical: Spacing.one },
   pressed: { opacity: 0.7, transform: [{ scale: 0.98 }] },
   disabled: { opacity: 0.4 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 
   routineGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   routineTile: { width: '48%', flexGrow: 1, minHeight: 140, borderRadius: Radius.large, borderWidth: 1.5, padding: Spacing.three, gap: 4 },
@@ -569,12 +531,7 @@ const styles = StyleSheet.create({
   x: { width: 28, alignItems: 'center' },
   prBanner: { borderRadius: Radius.medium, padding: Spacing.two, alignItems: 'center' },
 
-  steppers: { flexDirection: 'row', gap: Spacing.two },
-  stepper: { flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: Radius.large, minHeight: 72 },
-  stepBtn: { width: 48, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
-  stepSign: { fontSize: 26, lineHeight: 32, fontWeight: 700 },
-  stepMid: { flex: 1, alignItems: 'center' },
-  stepInput: { fontSize: 28, fontWeight: 800, textAlign: 'center', minWidth: 60, paddingVertical: 0, fontVariant: ['tabular-nums'] },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, borderRadius: Radius.large, padding: Spacing.three },
   logBtn: { minHeight: 64, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.three },
   logText: { color: '#ffffff', fontSize: 20, lineHeight: 26, fontWeight: 800 },
 

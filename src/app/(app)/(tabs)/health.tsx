@@ -24,7 +24,7 @@ export default function HealthScreen() {
       <Segmented
         options={[
           { value: 'gym', label: 'Gym' },
-          { value: 'workouts', label: 'Workouts' },
+          { value: 'workouts', label: 'Progress' },
           { value: 'packs', label: 'Packs' },
         ]}
         value={section}

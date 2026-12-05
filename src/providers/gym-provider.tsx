@@ -14,6 +14,7 @@ type GymState = { visits: GymVisit[]; loading: boolean; error: string | null };
 type GymActions = {
   refresh: () => Promise<void>;
   checkIn: (visit: { at: Date; workout: string | null; note: string }) => Promise<string | null>;
+  updateVisit: (id: string, visit: { at: Date; workout: string | null; note: string }) => Promise<string | null>;
   deleteVisit: (id: string) => Promise<string | null>;
 };
 
@@ -48,6 +49,8 @@ export function GymProvider({ children }: PropsWithChildren) {
       refresh,
       checkIn: ({ at, workout, note }) =>
         run(db.from('gym_visits').insert({ visited_at: at.toISOString(), workout, note: note.trim() || null })),
+      updateVisit: (id, { at, workout, note }) =>
+        run(db.from('gym_visits').update({ visited_at: at.toISOString(), workout, note: note.trim() || null }).eq('id', id)),
       deleteVisit: (id) => run(db.from('gym_visits').delete().eq('id', id)),
     };
   }, [refresh]);

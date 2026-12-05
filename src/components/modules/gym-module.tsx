@@ -1,19 +1,20 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, Input, SectionTitle } from '@/components/ui';
+import { WorkoutSummary } from '@/components/workout-summary';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { addDays, formatDay, monthRange, shiftDay, toISODate, today, weekStart as weekStartOf } from '@/lib/dates';
-import { WORKOUT_TYPES as WORKOUTS } from '@/lib/workouts';
 import { useGym, type GymVisit } from '@/providers/gym-provider';
 import { useNow } from '@/hooks/use-now';
 import { formatDuration } from '@/lib/workouts';
 import { usePreferences } from '@/providers/preferences-provider';
 import { useSession } from '@/providers/session-provider';
+import { useWorkouts, type Workout } from '@/providers/workout-provider';
 
 const HEATMAP_WEEKS = 12;
 const SLOTS = [
@@ -55,12 +56,12 @@ export function GymModule() {
       <SessionCard />
       <GymHero done={perWeek.get(thisWeek) ?? 0} goal={gymGoal} streak={streak} last={visits[0]} />
       {error && <ThemedText type="small">{error}</ThemedText>}
-      <SectionTitle title="Just checking in" />
-      <CheckIn visits={visits} />
+      <SectionTitle title="Today" />
+      <TodayCard visits={visits} />
+      <History visits={visits} />
       <Heatmap visits={visits} startsOn={startsOn} />
       <TimeOfDay visits={visits} />
       <Totals visits={visits} perWeek={perWeek} />
-      <RecentVisits visits={visits} />
     </>
   );
 }
@@ -219,17 +220,27 @@ function GoalStep({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-function CheckIn({ visits }: { visits: GymVisit[] }) {
+/**
+ * "Did I go to the gym today?" — answered at a glance. If you went: when, what you did, and a tap to fix it
+ * (wrong time, or you didn't actually go). If not: check in now, or log a visit you forgot.
+ */
+function TodayCard({ visits }: { visits: GymVisit[] }) {
   const theme = useTheme();
   const { checkIn } = useGym();
+  const { routines } = useSession();
+  const { workouts } = useWorkouts();
   const [workout, setWorkout] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const [open, setOpen] = useState(false);
   const [earlier, setEarlier] = useState(false);
   const [date, setDate] = useState(today());
   const [minutes, setMinutes] = useState(18 * 60);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const todays = visits.filter((v) => dayOf(v) === today());
+  const todays = visits.filter((v) => dayOf(v) === today()).sort((a, b) => a.visited_at.localeCompare(b.visited_at));
+  const todaysWorkouts = workouts.filter((w) => toISODate(new Date(w.performed_at)) === today());
+  const went = todays.length > 0 || todaysWorkouts.length > 0;
+  const labels = [...routines.map((r) => r.name), 'Cardio', 'Mixed'];
 
   async function save() {
     const [y, m, d] = date.split('-').map(Number);
@@ -243,23 +254,18 @@ function CheckIn({ visits }: { visits: GymVisit[] }) {
     setNote('');
     setWorkout(null);
     setEarlier(false);
+    setOpen(false);
     setMessage(`Logged ${formatDay(toISODate(at))} at ${hhmm(at.getHours() * 60 + at.getMinutes())} 💪`);
   }
 
-  return (
-    <Card style={styles.section}>
-      {todays.length > 0 && (
-        <ThemedText type="smallBold" style={{ color: theme.income }}>
-          ✓ Went today at {todays.map((v) => hhmm(minutesOf(v))).join(', ')}
-        </ThemedText>
-      )}
+  const form = (
+    <View style={styles.section}>
       <View style={styles.chips}>
-        {WORKOUTS.map((w) => (
+        {labels.map((w) => (
           <Chip key={w} label={w} selected={workout === w} onPress={() => setWorkout(workout === w ? null : w)} />
         ))}
       </View>
-      <Input placeholder="Note (optional), e.g. new PR on bench" value={note} onChangeText={setNote} maxLength={280} />
-
+      <Input placeholder="Note (optional)" value={note} onChangeText={setNote} maxLength={280} />
       {earlier && (
         <View style={styles.section}>
           <Stepper
@@ -285,18 +291,85 @@ function CheckIn({ visits }: { visits: GymVisit[] }) {
           </View>
         </View>
       )}
+      <Button title={busy ? 'Saving…' : earlier ? 'Log this visit' : '💪 I’m at the gym'} disabled={busy} onPress={save} />
+      <Pressable onPress={() => setEarlier(!earlier)} hitSlop={8} style={styles.center}>
+        <ThemedText type="small" style={{ color: theme.accent }}>
+          {earlier ? 'Use the current time instead' : 'Went earlier, or another day? Pick the time'}
+        </ThemedText>
+      </Pressable>
+    </View>
+  );
 
+  if (went) {
+    return (
+      <Card style={styles.section}>
+        <View style={styles.wentRow}>
+          <ThemedText style={styles.wentIcon}>✅</ThemedText>
+          <View style={styles.flex}>
+            <ThemedText type="headline">You went today</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {todays.length
+                ? `Checked in at ${todays.map((v) => hhmm(minutesOf(v))).join(', ')}`
+                : 'Workout logged (no check-in)'}
+            </ThemedText>
+          </View>
+        </View>
+        {todays.map((v) => (
+          <Pressable
+            key={v.id}
+            onPress={() => router.push({ pathname: '/visit/[id]', params: { id: v.id } })}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.visitChip, { backgroundColor: theme.backgroundElement }, pressed && styles.pressedCard]}>
+            <ThemedText type="smallBold" style={styles.time}>
+              {hhmm(minutesOf(v))}
+            </ThemedText>
+            <ThemedText type="small" style={styles.flex} numberOfLines={1}>
+              {v.workout ?? 'Gym visit'}
+              {v.note ? ` · ${v.note}` : ''}
+            </ThemedText>
+            <ThemedText type="small" style={{ color: theme.accent }}>
+              Edit ›
+            </ThemedText>
+          </Pressable>
+        ))}
+        {todaysWorkouts.map((w) => (
+          <WorkoutSummary key={w.id} workout={w} maxExercises={4} />
+        ))}
+        {message && (
+          <ThemedText type="small" themeColor="textSecondary">
+            {message}
+          </ThemedText>
+        )}
+        {open ? (
+          form
+        ) : (
+          <Pressable onPress={() => setOpen(true)} hitSlop={8} style={styles.center}>
+            <ThemedText type="small" style={{ color: theme.accent }}>
+              ＋ Log another visit
+            </ThemedText>
+          </Pressable>
+        )}
+      </Card>
+    );
+  }
+
+  return (
+    <Card style={styles.section}>
+      <View style={styles.wentRow}>
+        <ThemedText style={styles.wentIcon}>🫥</ThemedText>
+        <View style={styles.flex}>
+          <ThemedText type="headline">Not yet today</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Start a session above, or just check in.
+          </ThemedText>
+        </View>
+      </View>
       {message && (
         <ThemedText type="small" themeColor="textSecondary">
           {message}
         </ThemedText>
       )}
-      <Button title={busy ? 'Saving…' : earlier ? 'Log this visit' : '💪 I’m at the gym'} disabled={busy} onPress={save} />
-      <Pressable onPress={() => setEarlier(!earlier)} hitSlop={8} style={styles.center}>
-        <ThemedText type="small" style={{ color: theme.accent }}>
-          {earlier ? 'Use the current time instead' : 'Forgot to check in? Log an earlier visit'}
-        </ThemedText>
-      </Pressable>
+      {form}
     </Card>
   );
 }
@@ -452,50 +525,71 @@ function Totals({ visits, perWeek }: { visits: GymVisit[]; perWeek: Map<string, 
   );
 }
 
-function RecentVisits({ visits }: { visits: GymVisit[] }) {
-  const { deleteVisit } = useGym();
-  const recent = visits.slice(0, 12);
-  if (!recent.length) return null;
+type Day = { day: string; workouts: Workout[]; visits: GymVisit[] };
 
-  async function remove(v: GymVisit) {
-    const msg = 'Remove this gym visit?';
-    const ok =
-      Platform.OS === 'web'
-        ? window.confirm(msg)
-        : await new Promise<boolean>((resolve) =>
-            Alert.alert(msg, undefined, [
-              { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-              { text: 'Remove', style: 'destructive', onPress: () => resolve(true) },
-            ])
-          );
-    if (ok) await deleteVisit(v.id);
-  }
+/**
+ * Everything you did, day by day: workouts (with the routine they came from, or changed, or custom) and plain
+ * check-ins. Tap a workout to edit its sets, tap a check-in to move or remove it.
+ */
+function History({ visits }: { visits: GymVisit[] }) {
+  const theme = useTheme();
+  const { workouts } = useWorkouts();
+  const [limit, setLimit] = useState(10);
+
+  const days = new Map<string, Day>();
+  const get = (day: string) => {
+    let d = days.get(day);
+    if (!d) days.set(day, (d = { day, workouts: [], visits: [] }));
+    return d;
+  };
+  for (const w of workouts) get(toISODate(new Date(w.performed_at))).workouts.push(w);
+  for (const v of visits) get(dayOf(v)).visits.push(v);
+  const list = [...days.values()].filter((d) => d.day !== today()).sort((a, b) => b.day.localeCompare(a.day));
+  if (!list.length) return null;
 
   return (
     <>
-      <SectionTitle title="Recent visits" />
+      <SectionTitle title="History" right={<ThemedText type="small" themeColor="textMuted">tap to edit</ThemedText>} />
       <Card style={styles.list}>
-        <ThemedText type="small" themeColor="textMuted">
-          Long-press a visit to remove it.
-        </ThemedText>
-        {recent.map((v) => (
-          <Pressable key={v.id} onLongPress={() => remove(v)} style={styles.visitRow} accessibilityHint="Long-press to remove">
-            <ThemedText type="smallBold" style={styles.time}>
-              {hhmm(minutesOf(v))}
+        {list.slice(0, limit).map((d) => (
+          <View key={d.day} style={styles.dayBlock}>
+            <ThemedText type="smallBold" themeColor="textSecondary">
+              {formatDay(d.day)}
             </ThemedText>
-            <View style={styles.flex}>
-              <ThemedText type="small">
-                {formatDay(dayOf(v))}
-                {v.workout ? ` · ${v.workout}` : ''}
-              </ThemedText>
-              {v.note && (
-                <ThemedText type="small" themeColor="textSecondary">
-                  {v.note}
+            {d.workouts.map((w) => (
+              <WorkoutSummary key={w.id} workout={w} maxExercises={4} />
+            ))}
+            {d.visits.map((v) => (
+              <Pressable
+                key={v.id}
+                onPress={() => router.push({ pathname: '/visit/[id]', params: { id: v.id } })}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.visitRow, pressed && styles.pressedCard]}>
+                <ThemedText type="smallBold" style={styles.time}>
+                  {hhmm(minutesOf(v))}
                 </ThemedText>
-              )}
-            </View>
-          </Pressable>
+                <View style={styles.flex}>
+                  <ThemedText type="small">📍 {v.workout ? `Check-in · ${v.workout}` : 'Check-in'}</ThemedText>
+                  {v.note && (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {v.note}
+                    </ThemedText>
+                  )}
+                </View>
+                <ThemedText type="small" themeColor="textMuted">
+                  ›
+                </ThemedText>
+              </Pressable>
+            ))}
+          </View>
         ))}
+        {list.length > limit && (
+          <Pressable onPress={() => setLimit(limit + 15)} hitSlop={8} style={styles.center}>
+            <ThemedText type="smallBold" style={{ color: theme.accent }}>
+              Show more
+            </ThemedText>
+          </Pressable>
+        )}
       </Card>
     </>
   );
@@ -545,7 +639,11 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   tile: { flexGrow: 1, flexBasis: '45%', padding: Spacing.three, borderRadius: Radius.large, borderWidth: StyleSheet.hairlineWidth },
   tileValue: { fontSize: 22, lineHeight: 28, fontWeight: 700, fontVariant: ['tabular-nums'] },
-  list: { gap: Spacing.two },
+  list: { gap: Spacing.three },
+  dayBlock: { gap: Spacing.two },
+  wentRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  wentIcon: { fontSize: 30, lineHeight: 38 },
+  visitChip: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderRadius: Radius.medium, padding: Spacing.three },
   visitRow: { flexDirection: 'row', gap: Spacing.three, paddingVertical: Spacing.one },
   time: { width: 48, fontVariant: ['tabular-nums'] },
   flex: { flex: 1 },

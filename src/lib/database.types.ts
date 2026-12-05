@@ -9,8 +9,10 @@ export type PrayerName = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 export type PrayerStatus = 'jamaah' | 'ontime' | 'late' | 'missed';
 export type BillRepeat = 'monthly' | 'once';
 
-/** One exercise of a saved routine, with its target sets × reps. */
-export type RoutineExercise = { name: string; sets: number; reps: number };
+export type ExerciseKind = 'weights' | 'bodyweight' | 'cardio' | 'timed';
+export type WorkoutOrigin = 'routine' | 'modified' | 'custom';
+/** One exercise of a saved routine, with its target: sets × reps, minutes (cardio) or sets × seconds (holds). */
+export type RoutineExercise = { name: string; sets: number; reps: number; minutes?: number; seconds?: number };
 
 export type Database = {
   public: {
@@ -206,6 +208,12 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['prayer_logs']['Insert']>;
         Relationships: [];
       };
+      custom_exercises: {
+        Row: { name: string; kind: ExerciseKind; created_at: string };
+        Insert: { name: string; kind: ExerciseKind; created_at?: string };
+        Update: Partial<Database['public']['Tables']['custom_exercises']['Insert']>;
+        Relationships: [];
+      };
       routines: {
         Row: { id: string; name: string; emoji: string; exercises: RoutineExercise[]; position: number; created_at: string };
         Insert: { id?: string; name: string; emoji?: string; exercises?: string; position?: number; created_at?: string };
@@ -214,14 +222,62 @@ export type Database = {
       };
       workouts: {
         /** performed_at = when the session started; ended_at is null for older entries. */
-        Row: { id: string; user_id: string; performed_at: string; ended_at: string | null; name: string | null; note: string | null; created_at: string };
-        Insert: { id?: string; user_id?: string; performed_at?: string; ended_at?: string | null; name?: string | null; note?: string | null; created_at?: string };
+        Row: {
+          id: string;
+          user_id: string;
+          performed_at: string;
+          ended_at: string | null;
+          name: string | null;
+          note: string | null;
+          created_at: string;
+          routine_id: string | null;
+          /** Done exactly as the routine, changed from it, or no routine at all. */
+          origin: WorkoutOrigin | null;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          performed_at?: string;
+          ended_at?: string | null;
+          name?: string | null;
+          note?: string | null;
+          created_at?: string;
+          routine_id?: string | null;
+          origin?: WorkoutOrigin | null;
+        };
         Update: Partial<Database['public']['Tables']['workouts']['Insert']>;
         Relationships: [];
       };
       workout_sets: {
-        Row: { id: string; user_id: string; workout_id: string; exercise: string; position: number; weight_kg: number | null; reps: number; done_at: string | null };
-        Insert: { id?: string; user_id?: string; workout_id: string; exercise: string; position?: number; weight_kg?: number | null; reps: number; done_at?: string | null };
+        Row: {
+          id: string;
+          user_id: string;
+          workout_id: string;
+          exercise: string;
+          position: number;
+          weight_kg: number | null;
+          reps: number | null;
+          duration_s: number | null;
+          speed_kmh: number | null;
+          /** Treadmill incline in %, or resistance level on bikes, ellipticals, stairs and rowers. */
+          incline: number | null;
+          distance_km: number | null;
+          done_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          workout_id: string;
+          exercise: string;
+          position?: number;
+          weight_kg?: number | null;
+          reps?: number | null;
+          duration_s?: number | null;
+          speed_kmh?: number | null;
+          incline?: number | null;
+          distance_km?: number | null;
+          done_at?: string | null;
+        };
         Update: Partial<Database['public']['Tables']['workout_sets']['Insert']>;
         Relationships: [
           {

@@ -1,16 +1,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
 
-import type { RoutineExercise, Tables } from '@/lib/database.types';
+import type { ExerciseKind, RoutineExercise, Tables, WorkoutOrigin } from '@/lib/database.types';
 import { db } from '@/lib/db';
+import { emptySet, kindOf as baseKindOf, type SetData } from '@/lib/exercises';
 import { useGym } from '@/providers/gym-provider';
 import { useWorkouts } from '@/providers/workout-provider';
 
 export type Routine = Tables<'routines'>;
 export type RoutineDraft = { name: string; emoji: string; exercises: RoutineExercise[] };
 
-export type LiveSet = { weight: number | null; reps: number; at: string };
-export type LiveExercise = { name: string; target: { sets: number; reps: number } | null; sets: LiveSet[] };
+export type LiveSet = SetData & { at: string };
+export type Target = Omit<RoutineExercise, 'name'>;
+export type LiveExercise = { name: string; target: Target | null; sets: LiveSet[] };
 /** A session in progress. Lives on the device (survives closing the app) until it's finished or discarded. */
 export type ActiveSession = {
   startedAt: string;
@@ -27,52 +29,87 @@ export type ActiveSession = {
 
 const ACTIVE_KEY = 'jibi.session.active';
 
+/** Done exactly as the routine (same exercises, any order), changed from it, or custom. */
+export function originOf(routine: Routine | undefined, exerciseNames: string[]): WorkoutOrigin {
+  if (!routine) return 'custom';
+  const a = [...new Set(routine.exercises.map((e) => e.name.toLowerCase()))].sort();
+  const b = [...new Set(exerciseNames.map((n) => n.toLowerCase()))].sort();
+  return a.length === b.length && a.every((n, i) => n === b[i]) ? 'routine' : 'modified';
+}
+
+/** A target for an exercise that isn't in the routine, taken from what was done. */
+export function targetFromSets(kind: ExerciseKind, sets: SetData[]): Target {
+  const last = sets.at(-1);
+  if (kind === 'cardio') return { sets: 1, reps: 1, minutes: Math.max(1, Math.round((last?.seconds ?? 1200) / 60)) };
+  if (kind === 'timed') return { sets: Math.max(1, sets.length), reps: 1, seconds: last?.seconds ?? 45 };
+  return { sets: Math.max(1, sets.length), reps: last?.reps ?? 10 };
+}
+
 type SessionState = {
   routines: Routine[];
   active: ActiveSession | null;
   /** The saved session has been read from storage. */
   ready: boolean;
+  /** Exercises you added yourself, with how they're logged. */
+  customKinds: Map<string, ExerciseKind>;
 };
 
 type SessionActions = {
   refresh: () => Promise<void>;
+  /** How an exercise is logged (built-in, your own, or weights by default). */
+  kindOf: (name: string) => ExerciseKind;
+  /** Remembers how one of your own exercises is logged. */
+  setCustomKind: (name: string, kind: ExerciseKind) => Promise<void>;
   saveRoutine: (draft: RoutineDraft, id?: string) => Promise<string | null>;
   deleteRoutine: (id: string) => Promise<string | null>;
   /** Starts the clock now (and checks you in at the gym). */
   start: (routine: Routine | null) => Promise<string | null>;
   /** Changes the session in progress. */
   update: (fn: (s: ActiveSession) => ActiveSession) => void;
-  logSet: (exerciseIndex: number, set: { weight: number | null; reps: number }) => void;
+  logSet: (exerciseIndex: number, set: SetData) => void;
   removeSet: (exerciseIndex: number, setIndex: number) => void;
   addExercise: (name: string) => void;
-  /** Saves the session as a workout (start → now) and clears it. */
-  finish: () => Promise<string | null>;
+  /** Saves the session as a workout (start → now) and clears it; optionally rewrites its routine to match. */
+  finish: (opts?: { updateRoutine?: boolean }) => Promise<string | null>;
   /** Drops the session and its check-in. */
   discard: () => Promise<void>;
 };
 
 const Context = createContext<(SessionState & SessionActions) | null>(null);
 
+/** Sessions saved by an older version stored sets as { weight, reps, at } only. */
+function upgrade(saved: ActiveSession): ActiveSession {
+  return {
+    ...saved,
+    exercises: saved.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => ({ ...emptySet(), ...s })) })),
+  };
+}
+
 export function SessionProvider({ children }: PropsWithChildren) {
   const gym = useGym();
   const { saveWorkout } = useWorkouts();
   const [routines, setRoutines] = useState<Routine[]>([]);
+  const [customKinds, setCustomKinds] = useState<Map<string, ExerciseKind>>(new Map());
   const [active, setActive] = useState<ActiveSession | null>(null);
   const [ready, setReady] = useState(false);
 
-  const refreshRoutines = useCallback(async () => {
-    const { data } = await db.from('routines').select('*').order('position').order('created_at');
-    setRoutines((data ?? []).map((r) => ({ ...r, exercises: Array.isArray(r.exercises) ? r.exercises : [] })));
+  const refresh = useCallback(async () => {
+    const [r, c] = await Promise.all([
+      db.from('routines').select('*').order('position').order('created_at'),
+      db.from('custom_exercises').select('*'),
+    ]);
+    setRoutines((r.data ?? []).map((x) => ({ ...x, exercises: Array.isArray(x.exercises) ? x.exercises : [] })));
+    setCustomKinds(new Map((c.data ?? []).map((x) => [x.name.toLowerCase(), x.kind])));
   }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    refreshRoutines();
+    refresh();
     AsyncStorage.getItem(ACTIVE_KEY)
-      .then((raw) => raw && setActive(JSON.parse(raw)))
+      .then((raw) => raw && setActive(upgrade(JSON.parse(raw))))
       .catch(() => {})
       .finally(() => setReady(true));
-  }, [refreshRoutines]);
+  }, [refresh]);
 
   useEffect(() => {
     if (!ready) return;
@@ -84,20 +121,28 @@ export function SessionProvider({ children }: PropsWithChildren) {
     setActive((s) => (s ? fn(JSON.parse(JSON.stringify(s)) as ActiveSession) : s));
   }, []);
 
-  const actions = useMemo<SessionActions>(
-    () => ({
-      refresh: refreshRoutines,
-      saveRoutine: async (draft, id) => {
-        const row = { name: draft.name.trim(), emoji: draft.emoji, exercises: JSON.stringify(draft.exercises) };
-        const { error } = id
-          ? await db.from('routines').update(row).eq('id', id)
-          : await db.from('routines').insert({ ...row, position: routines.length });
-        if (!error) await refreshRoutines();
-        return error?.message ?? null;
+  const kindOf = useCallback((name: string) => baseKindOf(name, customKinds), [customKinds]);
+
+  const actions = useMemo<SessionActions>(() => {
+    const saveRoutine = async (draft: RoutineDraft, id?: string) => {
+      const row = { name: draft.name.trim(), emoji: draft.emoji, exercises: JSON.stringify(draft.exercises) };
+      const { error } = id
+        ? await db.from('routines').update(row).eq('id', id)
+        : await db.from('routines').insert({ ...row, position: routines.length });
+      if (!error) await refresh();
+      return error?.message ?? null;
+    };
+    return {
+      refresh,
+      kindOf,
+      setCustomKind: async (name, kind) => {
+        await db.from('custom_exercises').upsert({ name: name.trim(), kind }, { onConflict: 'name' });
+        await refresh();
       },
+      saveRoutine,
       deleteRoutine: async (id) => {
         const { error } = await db.from('routines').delete().eq('id', id);
-        if (!error) await refreshRoutines();
+        if (!error) await refresh();
         return error?.message ?? null;
       },
       start: async (routine) => {
@@ -115,7 +160,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
           name: routine?.name ?? null,
           emoji: routine?.emoji ?? '🏋️',
           visitId: data?.id ?? null,
-          exercises: (routine?.exercises ?? []).map((e) => ({ name: e.name, target: { sets: e.sets, reps: e.reps }, sets: [] })),
+          exercises: (routine?.exercises ?? []).map(({ name, ...target }) => ({ name, target, sets: [] })),
           current: 0,
           note: '',
         });
@@ -141,22 +186,42 @@ export function SessionProvider({ children }: PropsWithChildren) {
           s.exercises.push({ name: n, target: null, sets: [] });
           return { ...s, current: s.exercises.length - 1 };
         }),
-      finish: async () => {
+      finish: async (opts) => {
         if (!active) return null;
-        const exercises = active.exercises.filter((e) => e.sets.length).map((e) => ({ name: e.name, sets: e.sets }));
-        const err = await saveWorkout({ at: new Date(active.startedAt), endedAt: new Date(), name: active.name, note: active.note, exercises });
-        if (!err) setActive(null);
-        return err;
+        const done = active.exercises.filter((e) => e.sets.length);
+        const routine = routines.find((r) => r.id === active.routineId);
+        const origin = originOf(routine, done.map((e) => e.name));
+        const err = await saveWorkout({
+          at: new Date(active.startedAt),
+          endedAt: new Date(),
+          name: active.name,
+          note: active.note,
+          routineId: routine?.id ?? null,
+          origin,
+          exercises: done.map((e) => ({ name: e.name, sets: e.sets })),
+        });
+        if (err) return err;
+        if (opts?.updateRoutine && routine && origin === 'modified') {
+          await saveRoutine(
+            {
+              name: routine.name,
+              emoji: routine.emoji,
+              exercises: done.map((e) => ({ name: e.name, ...(e.target ?? targetFromSets(kindOf(e.name), e.sets)) })),
+            },
+            routine.id
+          );
+        }
+        setActive(null);
+        return null;
       },
       discard: async () => {
         if (active?.visitId) await gym.deleteVisit(active.visitId);
         setActive(null);
       },
-    }),
-    [active, gym, refreshRoutines, routines.length, saveWorkout, update]
-  );
+    };
+  }, [active, gym, kindOf, refresh, routines, saveWorkout, update]);
 
-  return <Context value={{ routines, active, ready, ...actions }}>{children}</Context>;
+  return <Context value={{ routines, active, ready, customKinds, ...actions }}>{children}</Context>;
 }
 
 export function useSession() {

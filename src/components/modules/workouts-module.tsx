@@ -1,21 +1,23 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { BarChart } from '@/components/bar-chart';
 import { ThemedText } from '@/components/themed-text';
 import { Card, SectionTitle } from '@/components/ui';
+import { WorkoutSummary } from '@/components/workout-summary';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { addDays, formatDay, toISODate, today, weekStart } from '@/lib/dates';
-import { formatKg, oneRepMax } from '@/lib/workouts';
+import { e1rmOf } from '@/lib/exercises';
+import { formatKg, setFromRow } from '@/lib/workouts';
 import { usePreferences } from '@/providers/preferences-provider';
 import { useSession } from '@/providers/session-provider';
 import { useWorkouts, type Workout } from '@/providers/workout-provider';
 
 const WEEKS = 8;
 
-const volumeOf = (w: Workout) => w.sets.reduce((s, x) => s + (x.weight_kg ?? 0) * x.reps, 0);
+const volumeOf = (w: Workout) => w.sets.reduce((s, x) => s + (x.weight_kg ?? 0) * (x.reps ?? 0), 0);
 
 /** Sessions with exercises and sets: weekly volume, personal records and history. */
 export function WorkoutsModule() {
@@ -104,13 +106,16 @@ export function WorkoutsModule() {
 
 function Records({ workouts }: { workouts: Workout[] }) {
   const theme = useTheme();
+  const { kindOf } = useSession();
   const best = new Map<string, { weight: number; reps: number; e1rm: number; on: string }>();
   for (const w of workouts)
-    for (const s of w.sets) {
-      if (!s.weight_kg) continue;
-      const e1rm = oneRepMax(s.weight_kg, s.reps);
-      const cur = best.get(s.exercise);
-      if (!cur || e1rm > cur.e1rm) best.set(s.exercise, { weight: s.weight_kg, reps: s.reps, e1rm, on: w.performed_at });
+    for (const row of w.sets) {
+      if (kindOf(row.exercise) !== 'weights') continue;
+      const s = setFromRow(row);
+      const e1rm = e1rmOf(s);
+      if (!e1rm) continue;
+      const cur = best.get(row.exercise);
+      if (!cur || e1rm > cur.e1rm) best.set(row.exercise, { weight: s.weight!, reps: s.reps!, e1rm, on: w.performed_at });
     }
   if (!best.size) return null;
   const rows = [...best.entries()].sort((a, b) => b[1].on.localeCompare(a[1].on)).slice(0, 10);
@@ -138,60 +143,28 @@ function Records({ workouts }: { workouts: Workout[] }) {
 }
 
 function History({ workouts }: { workouts: Workout[] }) {
-  const { deleteWorkout } = useWorkouts();
+  const theme = useTheme();
+  const [limit, setLimit] = useState(10);
   if (!workouts.length) return null;
-
-  async function remove(w: Workout) {
-    const msg = 'Delete this workout and its sets?';
-    const ok =
-      Platform.OS === 'web'
-        ? window.confirm(msg)
-        : await new Promise<boolean>((resolve) =>
-            Alert.alert(msg, undefined, [
-              { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-              { text: 'Delete', style: 'destructive', onPress: () => resolve(true) },
-            ])
-          );
-    if (ok) await deleteWorkout(w.id);
-  }
-
   return (
     <>
-      <SectionTitle title="History" />
+      <SectionTitle title="Workouts" right={<ThemedText type="small" themeColor="textMuted">tap to edit</ThemedText>} />
       <Card style={styles.list}>
-        <ThemedText type="small" themeColor="textMuted">
-          Long-press a workout to delete it.
-        </ThemedText>
-        {workouts.slice(0, 15).map((w) => {
-          const byExercise = new Map<string, Workout['sets']>();
-          for (const s of w.sets) byExercise.set(s.exercise, [...(byExercise.get(s.exercise) ?? []), s]);
-          const at = new Date(w.performed_at);
-          return (
-            <Pressable key={w.id} onLongPress={() => remove(w)} style={styles.historyRow} accessibilityHint="Long-press to delete">
-              <ThemedText type="smallBold">
-                {w.name ?? 'Workout'}{' '}
-                <ThemedText type="small" themeColor="textMuted">
-                  {formatDay(toISODate(at))} · {at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
-                  {w.ended_at ? ` · ${Math.max(1, Math.round((new Date(w.ended_at).getTime() - at.getTime()) / 60000))} min` : ''}
-                </ThemedText>
-              </ThemedText>
-              {[...byExercise.entries()].map(([name, sets]) => {
-                const top = Math.max(...sets.map((s) => s.weight_kg ?? 0));
-                return (
-                  <ThemedText key={name} type="small" themeColor="textSecondary">
-                    {name} · {sets.length}×{sets[0].reps}
-                    {top ? ` · top ${formatKg(top)}` : ''}
-                  </ThemedText>
-                );
-              })}
-              {w.note && (
-                <ThemedText type="small" themeColor="textMuted">
-                  {w.note}
-                </ThemedText>
-              )}
-            </Pressable>
-          );
-        })}
+        {workouts.slice(0, limit).map((w) => (
+          <View key={w.id} style={styles.historyRow}>
+            <ThemedText type="small" themeColor="textSecondary">
+              {formatDay(toISODate(new Date(w.performed_at)))}
+            </ThemedText>
+            <WorkoutSummary workout={w} />
+          </View>
+        ))}
+        {workouts.length > limit && (
+          <Pressable onPress={() => setLimit(limit + 15)} hitSlop={8} style={styles.center}>
+            <ThemedText type="smallBold" style={{ color: theme.accent }}>
+              Show more
+            </ThemedText>
+          </Pressable>
+        )}
       </Card>
     </>
   );
@@ -209,5 +182,6 @@ const styles = StyleSheet.create({
   chartCard: { gap: Spacing.two },
   list: { gap: Spacing.two },
   prRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  historyRow: { gap: Spacing.half, paddingVertical: Spacing.one },
+  historyRow: { gap: Spacing.one },
+  center: { alignItems: 'center' },
 });

@@ -234,7 +234,42 @@ const V4 = `
   ALTER TABLE workout_sets ADD COLUMN done_at TEXT;
 `;
 
-export const MIGRATIONS = [V1, V2, V3, V4];
+// V5: every kind of exercise. Sets can be reps (weights, bodyweight) or a duration (cardio, holds), with speed,
+// incline/level and distance for cardio; workout_sets is rebuilt because reps can now be empty. A workout
+// remembers the routine it came from and whether it was done as is, changed, or custom. Exercises you add
+// yourself remember how they're logged.
+const V5 = `
+  CREATE TABLE workout_sets_v5 (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    workout_id TEXT NOT NULL REFERENCES workouts (id) ON DELETE CASCADE,
+    exercise TEXT NOT NULL CHECK (length(exercise) BETWEEN 1 AND 60),
+    position INTEGER NOT NULL DEFAULT 0,
+    weight_kg REAL CHECK (weight_kg >= 0),
+    reps INTEGER CHECK (reps BETWEEN 1 AND 1000),
+    duration_s INTEGER CHECK (duration_s > 0),
+    speed_kmh REAL CHECK (speed_kmh >= 0),
+    incline REAL,
+    distance_km REAL CHECK (distance_km >= 0),
+    done_at TEXT,
+    CHECK (reps IS NOT NULL OR duration_s IS NOT NULL)
+  );
+  INSERT INTO workout_sets_v5 (id, workout_id, exercise, position, weight_kg, reps, done_at)
+    SELECT id, workout_id, exercise, position, weight_kg, reps, done_at FROM workout_sets;
+  DROP TABLE workout_sets;
+  ALTER TABLE workout_sets_v5 RENAME TO workout_sets;
+  CREATE INDEX workout_sets_workout_idx ON workout_sets (workout_id, position);
+
+  ALTER TABLE workouts ADD COLUMN routine_id TEXT REFERENCES routines (id) ON DELETE SET NULL;
+  ALTER TABLE workouts ADD COLUMN origin TEXT CHECK (origin IN ('routine', 'modified', 'custom'));
+
+  CREATE TABLE custom_exercises (
+    name TEXT PRIMARY KEY COLLATE NOCASE CHECK (length(name) BETWEEN 1 AND 60),
+    kind TEXT NOT NULL CHECK (kind IN ('weights', 'bodyweight', 'cardio', 'timed')),
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+`;
+
+export const MIGRATIONS = [V1, V2, V3, V4, V5];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /** Starting point for a brand-new profile (same as the old Supabase sign-up trigger). */

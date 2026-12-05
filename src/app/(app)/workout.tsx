@@ -1,140 +1,147 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 
+import { ExercisePicker } from '@/components/exercise-picker';
+import { SetInput, fieldsFrom, parseFields, type SetFields } from '@/components/set-input';
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Chip, Input } from '@/components/ui';
+import { Button, Card, Chip, Input } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmAction } from '@/lib/confirm';
 import { formatDay, shiftDay, toISODate, today } from '@/lib/dates';
-import { ALL_EXERCISES } from '@/lib/workouts';
+import { KINDS, isValidSet, type ExerciseKind } from '@/lib/exercises';
+import { exerciseHistory, setFromRow } from '@/lib/workouts';
 import { useGym } from '@/providers/gym-provider';
-import { useSession, type Routine } from '@/providers/session-provider';
-import { useWorkouts } from '@/providers/workout-provider';
+import { originOf, useSession, type Routine } from '@/providers/session-provider';
+import { useWorkouts, type Workout } from '@/providers/workout-provider';
 
-const DRAFT_KEY = 'jibi.workout.draft';
+type EditExercise = { name: string; sets: SetFields[] };
+type Draft = { name: string | null; routineId: string | null; note: string; exercises: EditExercise[]; day: string; startMin: number; minutes: number };
 
-/** Text fields while editing; parsed on save. */
-type EditSet = { weight: string; reps: string };
-type EditExercise = { name: string; sets: EditSet[] };
-/** `day` + `startMin` (minutes after midnight) is when the session started; `minutes` how long it lasted. */
-type Draft = { name: string | null; note: string; exercises: EditExercise[]; day: string; startMin: number; minutes: number };
-
-const DRAFT_VERSION_KEY = 'day';
 const DURATIONS = [30, 45, 60, 75, 90, 120];
 const hhmm = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
-/** Default start: an hour ago, on a quarter hour. */
-const emptyDraft = (): Draft => {
-  const d = new Date(Date.now() - 60 * 60 * 1000);
-  return { name: null, note: '', exercises: [], day: toISODate(d), startMin: Math.floor((d.getHours() * 60 + d.getMinutes()) / 15) * 15, minutes: 60 };
-};
 const startOf = (d: Draft) => {
   const [y, m, day] = d.day.split('-').map(Number);
   return new Date(y, m - 1, day, Math.floor(d.startMin / 60), d.startMin % 60);
 };
 
-/** Log a session after the fact: when it started, how long it lasted, and the exercises and sets (no live clock). */
+/**
+ * Log a session after the fact (no live clock), or edit one you already saved (`?id=`): when it was,
+ * how long, which routine it came from, and every exercise and set. Saved sessions can also be deleted.
+ */
 export default function WorkoutScreen() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { workouts } = useWorkouts();
+  const existing = id ? workouts.find((w) => w.id === id) : undefined;
+  if (id && !existing) {
+    return (
+      <Sheet title="Workout">
+        <ThemedText themeColor="textSecondary">This workout no longer exists.</ThemedText>
+      </Sheet>
+    );
+  }
+  return <WorkoutForm key={existing?.id ?? 'new'} existing={existing} />;
+}
+
+function draftFrom(w: Workout | undefined, kindOf: (n: string) => ExerciseKind): Draft {
+  if (!w) {
+    const d = new Date(Date.now() - 60 * 60 * 1000);
+    return { name: null, routineId: null, note: '', exercises: [], day: toISODate(d), startMin: Math.floor((d.getHours() * 60 + d.getMinutes()) / 15) * 15, minutes: 60 };
+  }
+  const at = new Date(w.performed_at);
+  const exercises: EditExercise[] = [];
+  for (const s of w.sets) {
+    let e = exercises.find((x) => x.name === s.exercise);
+    if (!e) exercises.push((e = { name: s.exercise, sets: [] }));
+    e.sets.push(fieldsFrom(setFromRow(s), kindOf(s.exercise)));
+  }
+  return {
+    name: w.name,
+    routineId: w.routine_id,
+    note: w.note ?? '',
+    exercises,
+    day: toISODate(at),
+    startMin: at.getHours() * 60 + at.getMinutes(),
+    minutes: w.ended_at ? Math.max(5, Math.round((new Date(w.ended_at).getTime() - at.getTime()) / 60000)) : 60,
+  };
+}
+
+function WorkoutForm({ existing }: { existing?: Workout }) {
   const theme = useTheme();
-  const { workouts, saveWorkout } = useWorkouts();
+  const { workouts, saveWorkout, updateWorkout, deleteWorkout } = useWorkouts();
   const { visits, checkIn } = useGym();
-  const { routines } = useSession();
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
-  const [loaded, setLoaded] = useState(false);
-  const [custom, setCustom] = useState('');
-  const wentToday = visits.some((v) => toISODate(new Date(v.visited_at)) === draft.day);
-  // Default follows whether you already checked in today (visits may load after mount) until you flip it.
-  const [checkInChoice, setAlsoCheckIn] = useState<boolean | null>(null);
-  const alsoCheckIn = checkInChoice ?? !wentToday;
+  const { routines, kindOf } = useSession();
+  const [draft, setDraft] = useState<Draft>(() => draftFrom(existing, kindOf));
+  const [adding, setAdding] = useState(!existing);
+  const wentThatDay = visits.some((v) => toISODate(new Date(v.visited_at)) === draft.day);
+  const [checkInChoice, setCheckIn] = useState<boolean | null>(null);
+  const alsoCheckIn = !existing && (checkInChoice ?? !wentThatDay);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Keep an unfinished workout across closes and app restarts.
-  useEffect(() => {
-    AsyncStorage.getItem(DRAFT_KEY)
-      .then((raw) => {
-        const saved = raw ? JSON.parse(raw) : null;
-        // Drafts from before sessions had a start time are reused for their exercises only.
-        if (saved) setDraft(DRAFT_VERSION_KEY in saved ? saved : { ...emptyDraft(), name: saved.name, note: saved.note, exercises: saved.exercises });
-      })
-      .catch(() => {})
-      .finally(() => setLoaded(true));
-  }, []);
-  useEffect(() => {
-    if (loaded) AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(draft)).catch(() => {});
-  }, [draft, loaded]);
-
   const update = (fn: (d: Draft) => Draft) => setDraft((d) => fn(JSON.parse(JSON.stringify(d)) as Draft));
+  const routine = routines.find((r) => r.id === draft.routineId);
 
-  // Last numbers used for an exercise, to prefill its first set.
-  const lastSetOf = (name: string): EditSet => {
-    for (const w of workouts) {
-      const s = [...w.sets].reverse().find((x) => x.exercise === name);
-      if (s) return { weight: s.weight_kg === null ? '' : String(s.weight_kg), reps: String(s.reps) };
-    }
-    return { weight: '', reps: '' };
+  const lastFields = (name: string, target?: Routine['exercises'][number]) => {
+    const h = exerciseHistory(workouts, name, existing?.id);
+    return fieldsFrom(h.last[0] ?? null, kindOf(name), target);
   };
   const addExercise = (name: string) =>
     update((d) => {
-      if (name.trim() && !d.exercises.some((e) => e.name === name.trim()))
-        d.exercises.push({ name: name.trim(), sets: [lastSetOf(name.trim())] });
+      if (!d.exercises.some((e) => e.name.toLowerCase() === name.toLowerCase())) d.exercises.push({ name, sets: [lastFields(name)] });
       return d;
     });
 
-  const recent = [...new Set(workouts.flatMap((w) => w.sets.map((s) => s.exercise)))];
-  const suggestions = [...new Set([...recent, ...ALL_EXERCISES])]
-    .filter((n) => !draft.exercises.some((e) => e.name === n))
-    .slice(0, 12);
+  // Picking a routine fills in its exercises (with their target number of sets) and links the workout to it.
+  const applyRoutine = (r: Routine) =>
+    update((d) => {
+      if (d.routineId === r.id) return { ...d, routineId: null, name: null };
+      for (const e of r.exercises) {
+        if (d.exercises.some((x) => x.name.toLowerCase() === e.name.toLowerCase())) continue;
+        const f = lastFields(e.name, e);
+        const n = kindOf(e.name) === 'cardio' ? 1 : e.sets;
+        d.exercises.push({ name: e.name, sets: Array.from({ length: n }, () => ({ ...f })) });
+      }
+      return { ...d, routineId: r.id, name: r.name };
+    });
 
-  async function finish() {
+  async function save() {
     const exercises = draft.exercises
-      .map((e) => ({
-        name: e.name,
-        sets: e.sets
-          .map((s) => ({ weight: s.weight.trim() ? Number(s.weight.replace(',', '.')) : null, reps: Number(s.reps) }))
-          .filter((s) => Number.isInteger(s.reps) && s.reps > 0 && (s.weight === null || (Number.isFinite(s.weight) && s.weight >= 0))),
-      }))
+      .map((e) => ({ name: e.name, sets: e.sets.map((f) => parseFields(f, kindOf(e.name))).filter((s) => isValidSet(s, kindOf(e.name))) }))
       .filter((e) => e.sets.length);
-    if (!exercises.length) return setError('Add at least one set with reps.');
+    if (!exercises.length) return setError('Add at least one exercise with a set filled in.');
     const at = startOf(draft);
     if (at.getTime() > Date.now()) return setError('That start time hasn’t happened yet.');
     setSaving(true);
     setError(null);
-    const endedAt = new Date(Math.min(Date.now(), at.getTime() + draft.minutes * 60 * 1000));
-    const err = await saveWorkout({ at, endedAt, name: draft.name, note: draft.note, exercises });
+    const w = {
+      at,
+      endedAt: new Date(at.getTime() + draft.minutes * 60 * 1000),
+      name: draft.name,
+      note: draft.note,
+      routineId: routine?.id ?? null,
+      origin: originOf(routine, exercises.map((e) => e.name)),
+      exercises,
+    };
+    const err = existing ? await updateWorkout(existing.id, w) : await saveWorkout(w);
     if (!err && alsoCheckIn) await checkIn({ at, workout: draft.name, note: '' });
     setSaving(false);
     if (err) return setError(err);
-    await AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
     router.back();
   }
 
-  // Picking a routine names the session and adds its exercises with the target number of sets.
-  const applyRoutine = (r: Routine) =>
-    update((d) => {
-      if (d.name === r.name) return { ...d, name: null };
-      for (const e of r.exercises) {
-        if (d.exercises.some((x) => x.name === e.name)) continue;
-        const last = lastSetOf(e.name);
-        const set = { weight: last.weight, reps: last.reps || String(e.reps) };
-        d.exercises.push({ name: e.name, sets: Array.from({ length: e.sets }, () => ({ ...set })) });
-      }
-      return { ...d, name: r.name };
-    });
-
-  async function discard() {
-    if (!(await confirmAction('Discard this workout?', 'The exercises and sets you entered will be lost.', 'Discard'))) return;
-    AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
-    setDraft(emptyDraft());
+  async function remove() {
+    if (!existing || !(await confirmAction('Delete this workout?', 'Its exercises and sets are removed. Your gym check-in stays.', 'Delete'))) return;
+    const err = await deleteWorkout(existing.id);
+    if (err) return setError(err);
+    router.back();
   }
 
   return (
-    <Sheet title="Log a past session">
+    <Sheet title={existing ? 'Edit workout' : 'Log a past session'}>
       <View style={[styles.when, { backgroundColor: theme.backgroundElement }]}>
-        <ThemedText type="smallBold">When</ThemedText>
         <View style={styles.stepRow}>
           <StepBtn label="‹" onPress={() => update((d) => ({ ...d, day: shiftDay(d.day, -1) }))} />
           <ThemedText type="headline" style={styles.stepValue}>
@@ -150,118 +157,106 @@ export default function WorkoutScreen() {
           <StepBtn label="＋" onPress={() => update((d) => ({ ...d, startMin: (d.startMin + 15) % 1440 }))} />
         </View>
         <View style={styles.chips}>
-          {DURATIONS.map((m) => (
-            <Chip key={m} label={m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`} selected={draft.minutes === m} onPress={() => update((d) => ({ ...d, minutes: m }))} />
+          {[...new Set([...DURATIONS, draft.minutes])].sort((a, b) => a - b).map((m) => (
+            <Chip
+              key={m}
+              label={m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`}
+              selected={draft.minutes === m}
+              onPress={() => update((d) => ({ ...d, minutes: m }))}
+            />
           ))}
         </View>
       </View>
 
       {routines.length > 0 && (
         <View style={styles.block}>
-          <ThemedText type="smallBold">Routine</ThemedText>
+          <ThemedText type="smallBold">From a routine</ThemedText>
           <View style={styles.chips}>
             {routines.map((r) => (
-              <Chip key={r.id} label={`${r.emoji} ${r.name}`} selected={draft.name === r.name} onPress={() => applyRoutine(r)} />
+              <Chip key={r.id} label={`${r.emoji} ${r.name}`} selected={draft.routineId === r.id} onPress={() => applyRoutine(r)} />
             ))}
           </View>
+          <ThemedText type="small" themeColor="textSecondary">
+            {routine
+              ? originOf(routine, draft.exercises.map((e) => e.name)) === 'routine'
+                ? `Done as the ${routine.name} routine`
+                : `Based on ${routine.name}, with changes`
+              : 'Custom workout — not from a routine'}
+          </ThemedText>
         </View>
       )}
 
-      {draft.exercises.map((e, ei) => (
-        <View key={e.name} style={[styles.exercise, { backgroundColor: theme.backgroundElement }]}>
-          <View style={styles.exerciseHead}>
-            <ThemedText type="smallBold" style={styles.flex}>
-              {e.name}
-            </ThemedText>
-            <Pressable onPress={() => update((d) => ({ ...d, exercises: d.exercises.filter((_, i) => i !== ei) }))} hitSlop={8} accessibilityLabel={`Remove ${e.name}`}>
-              <ThemedText type="small" themeColor="textMuted">
-                Remove
-              </ThemedText>
-            </Pressable>
-          </View>
-          {e.sets.map((s, si) => (
-            <View key={si} style={styles.setRow}>
-              <ThemedText type="small" themeColor="textSecondary" style={styles.setNum}>
-                {si + 1}
-              </ThemedText>
-              <TextInput
-                value={s.weight}
-                onChangeText={(v) => update((d) => ((d.exercises[ei].sets[si].weight = v), d))}
-                placeholder="kg"
-                placeholderTextColor={theme.textMuted}
-                keyboardType="decimal-pad"
-                style={[styles.num, { backgroundColor: theme.card, color: theme.text }]}
-                accessibilityLabel={`${e.name} set ${si + 1} weight`}
-              />
-              <ThemedText type="small" themeColor="textMuted">
-                ×
-              </ThemedText>
-              <TextInput
-                value={s.reps}
-                onChangeText={(v) => update((d) => ((d.exercises[ei].sets[si].reps = v.replace(/\D/g, '')), d))}
-                placeholder="reps"
-                placeholderTextColor={theme.textMuted}
-                keyboardType="number-pad"
-                style={[styles.num, { backgroundColor: theme.card, color: theme.text }]}
-                accessibilityLabel={`${e.name} set ${si + 1} reps`}
-              />
-              <Pressable
-                onPress={() => update((d) => ((d.exercises[ei].sets = d.exercises[ei].sets.filter((_, i) => i !== si)), d))}
-                hitSlop={8}
-                style={styles.removeSet}
-                accessibilityLabel={`Remove set ${si + 1}`}>
+      {draft.exercises.map((e, ei) => {
+        const kind = kindOf(e.name);
+        const info = KINDS.find((k) => k.value === kind)!;
+        return (
+          <Card key={e.name} style={styles.exercise}>
+            <View style={styles.exerciseHead}>
+              <View style={styles.flex}>
+                <ThemedText type="smallBold">{e.name}</ThemedText>
                 <ThemedText type="small" themeColor="textMuted">
-                  ✕
+                  {info.icon} {info.label}
+                </ThemedText>
+              </View>
+              <Pressable onPress={() => update((d) => ({ ...d, exercises: d.exercises.filter((_, i) => i !== ei) }))} hitSlop={8} accessibilityLabel={`Remove ${e.name}`}>
+                <ThemedText type="small" themeColor="textMuted">
+                  Remove
                 </ThemedText>
               </Pressable>
             </View>
-          ))}
-          <Pressable
-            onPress={() => update((d) => (d.exercises[ei].sets.push({ ...(d.exercises[ei].sets.at(-1) ?? { weight: '', reps: '' }) }), d))}
-            hitSlop={6}>
-            <ThemedText type="smallBold" style={{ color: theme.accent }}>
-              ＋ Add set
-            </ThemedText>
-          </Pressable>
-        </View>
-      ))}
+            {e.sets.map((f, si) => (
+              <View key={si} style={styles.setRow}>
+                <ThemedText type="small" themeColor="textSecondary" style={styles.setNum}>
+                  {si + 1}
+                </ThemedText>
+                <SetInput compact kind={kind} name={e.name} value={f} onChange={(v) => update((d) => ((d.exercises[ei].sets[si] = v), d))} />
+                <Pressable
+                  onPress={() => update((d) => ((d.exercises[ei].sets = d.exercises[ei].sets.filter((_, i) => i !== si)), d))}
+                  hitSlop={8}
+                  style={styles.removeSet}
+                  accessibilityLabel={`Remove set ${si + 1}`}>
+                  <ThemedText type="small" themeColor="textMuted">
+                    ✕
+                  </ThemedText>
+                </Pressable>
+              </View>
+            ))}
+            <Pressable onPress={() => update((d) => (d.exercises[ei].sets.push({ ...(d.exercises[ei].sets.at(-1) ?? lastFields(e.name)) }), d))} hitSlop={6}>
+              <ThemedText type="smallBold" style={{ color: theme.accent }}>
+                ＋ {kind === 'cardio' ? 'Add another bout' : 'Add set'}
+              </ThemedText>
+            </Pressable>
+          </Card>
+        );
+      })}
 
-      <View style={styles.block}>
-        <ThemedText type="smallBold">Add exercise</ThemedText>
-        <View style={styles.chips}>
-          {suggestions.map((n) => (
-            <Chip key={n} label={n} selected={false} onPress={() => addExercise(n)} />
-          ))}
-        </View>
-        <Input
-          placeholder="Other exercise…"
-          value={custom}
-          onChangeText={setCustom}
-          maxLength={60}
-          returnKeyType="done"
-          onSubmitEditing={() => {
-            addExercise(custom);
-            setCustom('');
-          }}
-        />
-      </View>
+      {adding ? (
+        <Card style={styles.block}>
+          <ThemedText type="headline">Add an exercise</ThemedText>
+          <ExercisePicker exclude={draft.exercises.map((e) => e.name)} onPick={addExercise} />
+        </Card>
+      ) : (
+        <Button title="＋ Add an exercise" variant="secondary" onPress={() => setAdding(true)} />
+      )}
 
       <Input placeholder="Note (optional)" value={draft.note} onChangeText={(note) => update((d) => ({ ...d, note }))} maxLength={280} />
 
-      <View style={styles.switchRow}>
-        <ThemedText type="small" style={styles.flex}>
-          {wentToday ? 'Also add another gym check-in that day' : 'Also count it as a gym visit'}
-        </ThemedText>
-        <Switch value={alsoCheckIn} onValueChange={setAlsoCheckIn} trackColor={{ true: theme.accent }} />
-      </View>
+      {!existing && (
+        <View style={styles.switchRow}>
+          <ThemedText type="small" style={styles.flex}>
+            {wentThatDay ? 'Also add another gym check-in that day' : 'Also count it as a gym visit'}
+          </ThemedText>
+          <Switch value={alsoCheckIn} onValueChange={setCheckIn} trackColor={{ true: theme.accent }} />
+        </View>
+      )}
 
       {error && (
         <ThemedText type="small" style={{ color: theme.expense }}>
           {error}
         </ThemedText>
       )}
-      <Button title={saving ? 'Saving…' : '💾 Save session'} disabled={saving} onPress={finish} />
-      {draft.exercises.length > 0 && <Button title="Discard" variant="danger" onPress={discard} />}
+      <Button title={saving ? 'Saving…' : existing ? 'Save changes' : '💾 Save session'} disabled={saving} onPress={save} />
+      {existing && <Button title="Delete workout" variant="danger" onPress={remove} />}
     </Sheet>
   );
 }
@@ -281,18 +276,17 @@ function StepBtn({ label, onPress, disabled }: { label: string; onPress: () => v
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   when: { gap: Spacing.two, padding: Spacing.three, borderRadius: Radius.large },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   stepValue: { flex: 1, textAlign: 'center' },
   stepBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  flex: { flex: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   block: { gap: Spacing.two },
-  exercise: { gap: Spacing.two, padding: Spacing.three, borderRadius: Radius.large },
+  exercise: { gap: Spacing.two },
   exerciseHead: { flexDirection: 'row', alignItems: 'center' },
-  setRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  setNum: { width: 16, textAlign: 'center' },
-  num: { flex: 1, minWidth: 0, borderRadius: Radius.small, paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, fontSize: 16, textAlign: 'center' },
-  removeSet: { width: 24, alignItems: 'center' },
+  setRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+  setNum: { width: 16, textAlign: 'center', paddingTop: Spacing.two },
+  removeSet: { width: 24, alignItems: 'center', paddingTop: Spacing.two },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
 });

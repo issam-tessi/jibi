@@ -33,6 +33,7 @@ export default function AppLayout() {
         <Stack.Screen name="workout" options={{ presentation: 'modal' }} />
         <Stack.Screen name="session" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="routine/[id]" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="visit/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="panic" options={{ presentation: 'modal' }} />
         <Stack.Screen name="quick" options={{ presentation: 'transparentModal', animation: 'none' }} />
         <Stack.Screen name="bill/[id]" options={{ presentation: 'modal' }} />

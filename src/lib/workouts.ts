@@ -1,43 +1,38 @@
-export const WORKOUT_TYPES = ['Push', 'Pull', 'Legs', 'Upper', 'Lower', 'Full body', 'Cardio', 'Abs'];
+import type { Tables } from '@/lib/database.types';
+import { e1rmOf, type SetData } from '@/lib/exercises';
 
-/** Suggested exercises per workout type (first match wins in the picker). */
-export const EXERCISES: Record<string, string[]> = {
-  Push: ['Bench press', 'Incline dumbbell press', 'Overhead press', 'Lateral raise', 'Dips', 'Triceps pushdown', 'Chest fly'],
-  Pull: ['Deadlift', 'Pull-up', 'Lat pulldown', 'Barbell row', 'Seated cable row', 'Face pull', 'Biceps curl', 'Hammer curl'],
-  Legs: ['Squat', 'Romanian deadlift', 'Leg press', 'Lunges', 'Leg curl', 'Leg extension', 'Calf raise', 'Hip thrust'],
-  Upper: ['Bench press', 'Barbell row', 'Overhead press', 'Pull-up', 'Biceps curl', 'Triceps pushdown'],
-  Lower: ['Squat', 'Romanian deadlift', 'Leg press', 'Leg curl', 'Calf raise'],
-  'Full body': ['Squat', 'Bench press', 'Deadlift', 'Pull-up', 'Overhead press', 'Plank'],
-  Cardio: ['Treadmill', 'Bike', 'Rowing machine', 'Jump rope', 'Stairs'],
-  Abs: ['Plank', 'Crunches', 'Hanging leg raise', 'Cable crunch', 'Russian twist'],
-};
+export { formatKg, oneRepMax } from '@/lib/exercises';
 
-/** Estimated one-rep max (Epley). */
-export const oneRepMax = (weight: number, reps: number) => (reps === 1 ? weight : weight * (1 + reps / 30));
+export type SetRow = Tables<'workout_sets'>;
 
-export const formatKg = (kg: number) => `${Number.isInteger(kg) ? kg : kg.toFixed(1)} kg`;
-
-type SetLike = { exercise: string; weight_kg: number | null; reps: number };
+/** A stored set as the app works with it. */
+export const setFromRow = (r: SetRow): SetData => ({
+  weight: r.weight_kg === null ? null : Number(r.weight_kg),
+  reps: r.reps,
+  seconds: r.duration_s,
+  speed: r.speed_kmh,
+  incline: r.incline,
+  distance: r.distance_km,
+});
 
 /** What you did on an exercise before: the sets from the most recent workout that had it, and the best estimated 1RM. */
-export function exerciseHistory(workouts: { performed_at: string; sets: SetLike[] }[], name: string) {
-  let last: SetLike[] = [];
+export function exerciseHistory(workouts: { performed_at: string; sets: SetRow[] }[], name: string, skipWorkoutId?: string) {
+  let last: SetData[] = [];
   let lastAt: string | null = null;
   let best = 0;
+  const key = name.toLowerCase();
   for (const w of workouts) {
-    const sets = w.sets.filter((s) => s.exercise === name);
+    if ('id' in w && w.id === skipWorkoutId) continue;
+    const sets = w.sets.filter((s) => s.exercise.toLowerCase() === key).map(setFromRow);
     if (!sets.length) continue;
     if (!lastAt) {
       last = sets;
       lastAt = w.performed_at;
     }
-    for (const s of sets) if (s.weight_kg) best = Math.max(best, oneRepMax(s.weight_kg, s.reps));
+    for (const s of sets) best = Math.max(best, e1rmOf(s));
   }
   return { last, lastAt, best };
 }
-
-/** "60 kg × 8" or "× 12" for bodyweight sets. */
-export const formatSet = (weight: number | null, reps: number) => (weight ? `${formatKg(weight)} × ${reps}` : `× ${reps}`);
 
 /** "1:02:05" / "12:05". */
 export function formatDuration(ms: number) {
@@ -49,5 +44,10 @@ export function formatDuration(ms: number) {
   return `${h ? `${h}:` : ''}${mm}:${String(s).padStart(2, '0')}`;
 }
 
-/** Every exercise name we suggest, most common first. */
-export const ALL_EXERCISES = [...new Set(Object.values(EXERCISES).flat())];
+/** "45 min", "1 h 10". */
+export function formatMinutes(min: number) {
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
+}

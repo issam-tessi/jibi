@@ -4,14 +4,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Chip, Input } from '@/components/ui';
+import { ExercisePicker } from '@/components/exercise-picker';
+import { Button, Card, Input } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmAction } from '@/lib/confirm';
 import type { RoutineExercise } from '@/lib/database.types';
-import { ALL_EXERCISES } from '@/lib/workouts';
+import { KINDS, describeTarget } from '@/lib/exercises';
 import { useSession, type Routine } from '@/providers/session-provider';
-import { useWorkouts } from '@/providers/workout-provider';
 
 const EMOJIS = ['🏋️', '🫸', '🪢', '🦵', '💪', '🔥', '🏃', '🧘', '🥊', '⭐', '🎯', '⚡'];
 
@@ -32,12 +32,10 @@ export default function RoutineScreen() {
 
 function RoutineForm({ routine }: { routine: Routine | null }) {
   const theme = useTheme();
-  const { workouts } = useWorkouts();
-  const { saveRoutine, deleteRoutine } = useSession();
+  const { saveRoutine, deleteRoutine, kindOf } = useSession();
   const [name, setName] = useState(routine?.name ?? '');
   const [emoji, setEmoji] = useState(routine?.emoji ?? EMOJIS[0]);
   const [exercises, setExercises] = useState<RoutineExercise[]>(routine?.exercises ?? []);
-  const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,15 +51,11 @@ function RoutineForm({ routine }: { routine: Routine | null }) {
   const add = (n: string) => {
     const clean = n.trim();
     if (!clean || exercises.some((e) => e.name.toLowerCase() === clean.toLowerCase())) return;
-    setExercises((xs) => [...xs, { name: clean, sets: 3, reps: 10 }]);
-    setSearch('');
+    const kind = kindOf(clean);
+    const target =
+      kind === 'cardio' ? { sets: 1, reps: 1, minutes: 20 } : kind === 'timed' ? { sets: 3, reps: 1, seconds: 45 } : { sets: 3, reps: 10 };
+    setExercises((xs) => [...xs, { name: clean, ...target }]);
   };
-
-  const recent = [...new Set(workouts.flatMap((w) => w.sets.map((s) => s.exercise)))];
-  const q = search.trim().toLowerCase();
-  const suggestions = [...new Set([...recent, ...ALL_EXERCISES])]
-    .filter((n) => !exercises.some((e) => e.name.toLowerCase() === n.toLowerCase()) && (!q || n.toLowerCase().includes(q)))
-    .slice(0, 14);
 
   async function save() {
     if (!name.trim()) return setError('Give it a name, e.g. Push day.');
@@ -100,33 +94,48 @@ function RoutineForm({ routine }: { routine: Routine | null }) {
         <ThemedText type="headline">Exercises</ThemedText>
         {exercises.length === 0 && (
           <ThemedText type="small" themeColor="textSecondary">
-            Add the exercises you do, in order. You can still add others during a session.
+            Your template: the exercises you do, in order, with what you aim for. During a workout you can still add, skip or change anything.
           </ThemedText>
         )}
-        {exercises.map((e, i) => (
-          <View key={e.name} style={[styles.exercise, { backgroundColor: theme.backgroundElement }]}>
-            <View style={styles.row}>
-              <ThemedText type="smallBold" style={styles.flex} numberOfLines={1}>
-                {i + 1}. {e.name}
+        {exercises.map((e, i) => {
+          const kind = kindOf(e.name);
+          const info = KINDS.find((k) => k.value === kind)!;
+          return (
+            <View key={e.name} style={[styles.exercise, { backgroundColor: theme.backgroundElement }]}>
+              <View style={styles.row}>
+                <ThemedText type="smallBold" style={styles.flex} numberOfLines={2}>
+                  {i + 1}. {e.name}
+                </ThemedText>
+                <Small label="↑" onPress={() => move(i, -1)} />
+                <Small label="↓" onPress={() => move(i, 1)} />
+                <Small label="✕" onPress={() => setExercises((xs) => xs.filter((_, j) => j !== i))} />
+              </View>
+              <ThemedText type="small" themeColor="textSecondary">
+                {info.icon} {info.label} · target {describeTarget(e, kind)}
               </ThemedText>
-              <Small label="↑" onPress={() => move(i, -1)} />
-              <Small label="↓" onPress={() => move(i, 1)} />
-              <Small label="✕" onPress={() => setExercises((xs) => xs.filter((_, j) => j !== i))} />
+              <View style={styles.row}>
+                {kind === 'cardio' ? (
+                  <Count label="min" value={e.minutes ?? 20} step={5} onChange={(minutes) => edit(i, { minutes: Math.min(240, Math.max(5, minutes)) })} />
+                ) : (
+                  <>
+                    <Count label={e.sets === 1 ? 'set' : 'sets'} value={e.sets} onChange={(sets) => edit(i, { sets: Math.min(10, Math.max(1, sets)) })} />
+                    <ThemedText themeColor="textMuted">×</ThemedText>
+                    {kind === 'timed' ? (
+                      <Count label="s" value={e.seconds ?? 45} step={5} onChange={(seconds) => edit(i, { seconds: Math.min(600, Math.max(5, seconds)) })} />
+                    ) : (
+                      <Count label="reps" value={e.reps} onChange={(reps) => edit(i, { reps: Math.min(100, Math.max(1, reps)) })} />
+                    )}
+                  </>
+                )}
+              </View>
             </View>
-            <View style={styles.row}>
-              <Count label="sets" value={e.sets} onChange={(sets) => edit(i, { sets: Math.min(10, Math.max(1, sets)) })} />
-              <ThemedText themeColor="textMuted">×</ThemedText>
-              <Count label="reps" value={e.reps} onChange={(reps) => edit(i, { reps: Math.min(100, Math.max(1, reps)) })} />
-            </View>
-          </View>
-        ))}
-        <Input placeholder="Add an exercise…" value={search} onChangeText={setSearch} maxLength={60} returnKeyType="done" onSubmitEditing={() => add(search)} />
-        <View style={styles.chips}>
-          {q && !suggestions.some((s) => s.toLowerCase() === q) && <Chip label={`＋ ${search.trim()}`} selected onPress={() => add(search)} />}
-          {suggestions.map((n) => (
-            <Chip key={n} label={n} selected={false} onPress={() => add(n)} />
-          ))}
-        </View>
+          );
+        })}
+      </Card>
+
+      <Card style={styles.list}>
+        <ThemedText type="headline">Add exercises</ThemedText>
+        <ExercisePicker exclude={exercises.map((e) => e.name)} onPick={add} />
       </Card>
 
       {error && (
@@ -148,17 +157,17 @@ function Small({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-function Count({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+function Count({ label, value, onChange, step = 1 }: { label: string; value: number; onChange: (v: number) => void; step?: number }) {
   const theme = useTheme();
   return (
     <View style={[styles.count, { backgroundColor: theme.card }]}>
-      <Pressable onPress={() => onChange(value - 1)} hitSlop={6} accessibilityLabel={`Fewer ${label}`} style={styles.countBtn}>
+      <Pressable onPress={() => onChange(value - step)} hitSlop={6} accessibilityLabel={`Fewer ${label}`} style={styles.countBtn}>
         <ThemedText type="headline">−</ThemedText>
       </Pressable>
       <ThemedText type="smallBold" style={styles.countText}>
         {value} {label}
       </ThemedText>
-      <Pressable onPress={() => onChange(value + 1)} hitSlop={6} accessibilityLabel={`More ${label}`} style={styles.countBtn}>
+      <Pressable onPress={() => onChange(value + step)} hitSlop={6} accessibilityLabel={`More ${label}`} style={styles.countBtn}>
         <ThemedText type="headline">＋</ThemedText>
       </Pressable>
     </View>
@@ -177,5 +186,4 @@ const styles = StyleSheet.create({
   count: { flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: Radius.small },
   countBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   countText: { flex: 1, textAlign: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 });
