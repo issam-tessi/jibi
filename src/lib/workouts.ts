@@ -51,3 +51,6 @@ export function formatDuration(ms: number) {
 
 /** Every exercise name we suggest, most common first. */
 export const ALL_EXERCISES = [...new Set(Object.values(EXERCISES).flat())];
+
+/** Where the unfinished workout is kept between visits. */
+export const WORKOUT_DRAFT_KEY = 'jibi.workout.draft';

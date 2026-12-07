@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 
@@ -9,9 +10,19 @@ import { Spacing } from '@/constants/theme';
 import { usernameFromEmail } from '@/hooks/use-app-users';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmAction } from '@/lib/confirm';
+import { db } from '@/lib/db';
+import { WORKOUT_DRAFT_KEY } from '@/lib/workouts';
 import { useAuth } from '@/providers/auth-provider';
+import { useCigarettes } from '@/providers/cigarette-provider';
+import { useFinance } from '@/providers/finance-provider';
+import { useGym } from '@/providers/gym-provider';
+import { usePanic } from '@/providers/panic-provider';
+import { usePlan } from '@/providers/plan-provider';
+import { usePrayers } from '@/providers/prayer-provider';
 import { usePreferences } from '@/providers/preferences-provider';
 import { RELOCK_CHOICES, usePrivacy } from '@/providers/privacy-provider';
+import { useSession } from '@/providers/session-provider';
+import { useWorkouts } from '@/providers/workout-provider';
 
 export default function SettingsScreen() {
   const { session, signOut } = useAuth();
@@ -87,7 +98,69 @@ export default function SettingsScreen() {
             reset();
         }}
       />
+
+      <ResetData />
     </Screen>
+  );
+}
+
+/** Wipes everything this person logged on this device and starts again from the default pots and categories. */
+function ResetData() {
+  const theme = useTheme();
+  const finance = useFinance();
+  const cigarettes = useCigarettes();
+  const gym = useGym();
+  const prayers = usePrayers();
+  const workouts = useWorkouts();
+  const plan = usePlan();
+  const panic = usePanic();
+  const session = useSession();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+
+  async function resetData() {
+    setMessage(null);
+    const first = await confirmAction(
+      'Reset all your data?',
+      'This deletes every payment, balance, category, bill, prayer, gym visit, workout and cigarette you logged on this device, and your undo history. It can’t be undone. Your profile, password, settings and routines stay.',
+      'Continue'
+    );
+    if (!first) return;
+    const sure = await confirmAction('Are you sure?', 'Everything is deleted for good, with no way to get it back.', 'Delete everything');
+    if (!sure) return;
+
+    setBusy(true);
+    try {
+      if (panic.active) await panic.deactivate(false);
+      // A gym session in progress would otherwise be saved later against the wiped data.
+      if (session.active) await session.discard();
+      await db.resetProfileData();
+      await AsyncStorage.removeItem(WORKOUT_DRAFT_KEY).catch(() => {});
+      await Promise.all([finance.refresh(), cigarettes.refresh(), gym.refresh(), prayers.refresh(), workouts.refresh(), plan.refresh()]);
+      setMessage({ text: 'Your data was reset. You’re starting fresh.', ok: true });
+    } catch (e) {
+      setMessage({ text: `Couldn’t reset: ${e instanceof Error ? e.message : String(e)}`, ok: false });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <SectionTitle title="Your data" />
+      <Card style={styles.section}>
+        <ThemedText type="small" themeColor="textSecondary">
+          Start over: delete everything you logged on this device and go back to the default pots and categories. Your
+          profile, password, settings and routines stay.
+        </ThemedText>
+        <Button title={busy ? 'Resetting…' : 'Reset my data'} variant="danger" disabled={busy} onPress={resetData} />
+        {message && (
+          <ThemedText type="small" style={{ color: message.ok ? theme.income : theme.expense }}>
+            {message.text}
+          </ThemedText>
+        )}
+      </Card>
+    </>
   );
 }
 
