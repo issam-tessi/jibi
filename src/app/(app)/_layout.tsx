@@ -9,6 +9,7 @@ import { PlanProvider } from '@/providers/plan-provider';
 import { PrayerProvider } from '@/providers/prayer-provider';
 import { WorkoutProvider } from '@/providers/workout-provider';
 import { PrivacyProvider } from '@/providers/privacy-provider';
+import { SessionProvider } from '@/providers/session-provider';
 
 export default function AppLayout() {
   return (
@@ -18,6 +19,7 @@ export default function AppLayout() {
       <GymProvider>
       <PrayerProvider>
       <WorkoutProvider>
+      <SessionProvider>
       <PrivacyProvider>
       <PanicProvider>
       <PanicStatusBar />
@@ -29,12 +31,15 @@ export default function AppLayout() {
         <Stack.Screen name="history" options={{ presentation: 'modal' }} />
         <Stack.Screen name="smoke" options={{ presentation: 'modal' }} />
         <Stack.Screen name="workout" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="session" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="routine/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="panic" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="quick" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="quick" options={{ presentation: 'transparentModal', animation: 'none' }} />
         <Stack.Screen name="bill/[id]" options={{ presentation: 'modal' }} />
       </Stack>
       </PanicProvider>
       </PrivacyProvider>
+      </SessionProvider>
       </WorkoutProvider>
       </PrayerProvider>
       </GymProvider>

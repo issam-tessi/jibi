@@ -20,7 +20,8 @@ import { usePanic } from '@/providers/panic-provider';
 import { usePlan } from '@/providers/plan-provider';
 import { usePrayers } from '@/providers/prayer-provider';
 import { usePreferences } from '@/providers/preferences-provider';
-import { usePrivacy } from '@/providers/privacy-provider';
+import { RELOCK_CHOICES, usePrivacy } from '@/providers/privacy-provider';
+import { useSession } from '@/providers/session-provider';
 import { useWorkouts } from '@/providers/workout-provider';
 
 export default function SettingsScreen() {
@@ -120,7 +121,7 @@ function ResetData() {
     setMessage(null);
     const first = await confirmAction(
       'Reset all your data?',
-      'This deletes every payment, balance, category, bill, prayer, gym visit, workout and cigarette you logged on this device, and your undo history. It can’t be undone. Your profile and password stay.',
+      'This deletes every payment, balance, category, bill, prayer, gym visit, workout and cigarette you logged on this device, and your undo history. It can’t be undone. Your profile, password, settings and routines stay.',
       'Continue'
     );
     if (!first) return;
@@ -178,7 +179,7 @@ function Setting({ label, hint, children }: { label: string; hint?: string; chil
 
 function PrivacySetting() {
   const theme = useTheme();
-  const { enabled, locked, available, enable, disable, lock } = usePrivacy();
+  const { enabled, locked, available, enable, disable, lock, relockMinutes, setRelockMinutes } = usePrivacy();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -199,7 +200,7 @@ function PrivacySetting() {
             <ThemedText type="smallBold">👁️ Hide balances with Face ID</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               {available
-                ? 'Hides your Card, Cash and Savings totals until you tap the eye. Hides again when you leave the app.'
+                ? 'Hides your Card, Cash and Savings totals until you tap the eye. They hide again only after you stop using the app for the time below.'
                 : 'This device or browser doesn’t support Face ID / fingerprint unlock.'}
             </ThemedText>
           </View>
@@ -211,6 +212,18 @@ function PrivacySetting() {
             accessibilityLabel="Hide balances with Face ID"
           />
         </View>
+        {enabled && (
+          <View style={styles.relock}>
+            <ThemedText type="small" themeColor="textSecondary">
+              Hide again after not using the app for
+            </ThemedText>
+            <Segmented
+              options={RELOCK_CHOICES.map((c) => ({ value: String(c.minutes), label: c.label }))}
+              value={String(relockMinutes)}
+              onChange={(v) => setRelockMinutes(Number(v))}
+            />
+          </View>
+        )}
         {enabled && !locked && <Button title="Hide balances now" variant="secondary" onPress={lock} />}
         {message && (
           <ThemedText type="small" style={{ color: theme.expense }}>
@@ -224,6 +237,7 @@ function PrivacySetting() {
 
 const styles = StyleSheet.create({
   section: { gap: Spacing.three },
+  relock: { gap: Spacing.two },
   setting: { gap: Spacing.two },
   settingHeader: { gap: Spacing.half },
   settingText: { flex: 1, gap: Spacing.half },

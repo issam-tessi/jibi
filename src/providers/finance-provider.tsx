@@ -60,7 +60,8 @@ type FinanceActions = {
   saveEntry: (draft: EntryDraft, existing?: Entry) => Promise<string | null>;
   categorize: (entryId: string, categoryId: string | null) => Promise<string | null>;
   deleteEntry: (entry: Entry) => Promise<string | null>;
-  createCategory: (name: string, icon: string) => Promise<string | null>;
+  /** With `parentId`, creates a subcategory of that category. */
+  createCategory: (name: string, icon: string, parentId?: string) => Promise<string | null>;
   updateCategory: (id: string, name: string, icon: string) => Promise<string | null>;
   deleteCategory: (id: string) => Promise<string | null>;
   undo: (groupId: number) => Promise<string | null>;
@@ -79,9 +80,28 @@ const INITIAL: FinanceState = {
 
 const FinanceContext = createContext<(FinanceState & FinanceActions) | null>(null);
 
+/** Top-level categories (no parent), in their usual order. */
+export const topCategories = (categories: Category[]) => categories.filter((c) => !c.parent_id);
+export const subcategoriesOf = (categories: Category[], id: string) => categories.filter((c) => c.parent_id === id);
+/** The top-level category an id belongs to (itself for a top-level one). */
+export function rootCategoryId(categories: Category[], id: string | null): string | null {
+  if (!id) return null;
+  return categories.find((c) => c.id === id)?.parent_id ?? id;
+}
+
+/**
+ * How a category reads on an entry: a subcategory shows as "Gym · Protein", with its own icon and its
+ * parent's color, so lists and history stay readable without knowing about the hierarchy.
+ */
+export function displayCategory(categories: Category[], id: string | null) {
+  const c = id ? categories.find((x) => x.id === id) : undefined;
+  if (!c) return null;
+  const parent = c.parent_id ? categories.find((x) => x.id === c.parent_id) : undefined;
+  return parent ? { ...c, name: `${parent.name} · ${c.name}`, color_slot: parent.color_slot } : c;
+}
+
 function attachCategories(rows: EntryRow[], categories: Category[]): Entry[] {
-  const byId = new Map(categories.map((c) => [c.id, c]));
-  return rows.map((r) => ({ ...r, category: (r.category_id && byId.get(r.category_id)) || null }));
+  return rows.map((r) => ({ ...r, category: displayCategory(categories, r.category_id) }));
 }
 
 /** Single source of truth for the signed-in user's money; every mutation refreshes balances everywhere. */
@@ -126,7 +146,7 @@ export function FinanceProvider({ children }: PropsWithChildren) {
       unsorted: attachCategories(unsorted.data ?? [], cats),
       history: toActions(history.data ?? [], {
         potOf: (id) => rows.find((b) => b.id === id)?.kind,
-        categoryName: (id) => cats.find((c) => c.id === id)?.name ?? null,
+        categoryName: (id) => displayCategory(cats, id ?? null)?.name ?? null,
         currency: pick('card')?.currency ?? DEFAULT_CURRENCY,
       }),
       loading: false,
@@ -206,10 +226,12 @@ export function FinanceProvider({ children }: PropsWithChildren) {
             ? db.from('transactions').delete().eq('transfer_id', entry.transfer_id)
             : db.from('transactions').delete().eq('id', entry.id)
         ),
-      createCategory: (name, icon) => {
-        const used = new Set(state.categories.map((c) => c.color_slot));
-        const slot = [1, 2, 3, 4, 5, 6, 7, 8].find((s) => !used.has(s)) ?? null;
-        return run(db.from('categories').insert({ name: name.trim(), icon, color_slot: slot }));
+      createCategory: (name, icon, parentId) => {
+        // Subcategories share their parent's color; new top-level ones take a free color slot.
+        const parent = parentId ? state.categories.find((c) => c.id === parentId) : undefined;
+        const used = new Set(topCategories(state.categories).map((c) => c.color_slot));
+        const slot = parent ? parent.color_slot : ([1, 2, 3, 4, 5, 6, 7, 8].find((s) => !used.has(s)) ?? null);
+        return run(db.from('categories').insert({ name: name.trim(), icon, color_slot: slot, parent_id: parent?.id ?? null }));
       },
       updateCategory: (id, name, icon) =>
         run(db.from('categories').update({ name: name.trim(), icon }).eq('id', id)),

@@ -32,7 +32,7 @@ export function DayGroup({
   const theme = useTheme();
   const { balances } = useFinance();
   const [mode, setMode] = useState<Mode>(startExpanded ? 'all' : 'preview');
-  const fmt = useMoneyFormat(balances.currency);
+  const fmt = useMoneyFormat(balances.currency, { spending: true });
 
   const spent = entries.filter((e) => e.kind === 'expense').reduce((s, e) => s - e.amount_cents, 0);
   const added = entries.filter((e) => e.kind === 'income').reduce((s, e) => s + e.amount_cents, 0);

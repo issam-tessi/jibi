@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
+  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -15,6 +16,10 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Spacing } from '@/constants/theme';
 
 export const BURN_MS = 6000;
+
+// The burn *is* the feedback for logging a smoke, so play it even with iOS "Reduce Motion" on
+// (Reanimated otherwise skips straight to the end and the cigarette just appears burnt).
+const ALWAYS = ReduceMotion.Never;
 
 const FILTER_W = 64;
 const PAPER_W = 210;
@@ -39,12 +44,12 @@ export function BurningCigarette({ lit, onBurnt }: { lit: boolean; onBurnt?: () 
 
   useEffect(() => {
     if (!lit) return;
-    smoking.value = withTiming(1, { duration: 400 });
-    glow.value = withRepeat(withSequence(withTiming(1, { duration: 450 }), withTiming(0.35, { duration: 650 })), -1, true);
-    paper.value = withTiming(STUB_W, { duration: BURN_MS, easing: Easing.inOut(Easing.quad) }, (done) => {
+    smoking.value = withTiming(1, { duration: 400, reduceMotion: ALWAYS });
+    glow.value = withRepeat(withSequence(withTiming(1, { duration: 450, reduceMotion: ALWAYS }), withTiming(0.35, { duration: 650, reduceMotion: ALWAYS })), -1, true, undefined, ALWAYS);
+    paper.value = withTiming(STUB_W, { duration: BURN_MS, easing: Easing.inOut(Easing.quad), reduceMotion: ALWAYS }, (done) => {
       if (!done) return;
-      smoking.value = withDelay(1200, withTiming(0, { duration: 1200 }));
-      glow.value = withTiming(0, { duration: 900 });
+      smoking.value = withDelay(1200, withTiming(0, { duration: 1200, reduceMotion: ALWAYS }), ALWAYS);
+      glow.value = withTiming(0, { duration: 900, reduceMotion: ALWAYS });
       scheduleOnRN(burnt);
     });
   }, [lit, paper, glow, smoking, burnt]);
@@ -86,7 +91,11 @@ function Puff({ index, active }: { index: number; active: SharedValue<number> })
   const cycle = 2600 + (index % 3) * 400;
 
   useEffect(() => {
-    t.value = withDelay((index * cycle) / PUFFS, withRepeat(withTiming(1, { duration: cycle, easing: Easing.out(Easing.quad) }), -1, false));
+    t.value = withDelay(
+      (index * cycle) / PUFFS,
+      withRepeat(withTiming(1, { duration: cycle, easing: Easing.out(Easing.quad), reduceMotion: ALWAYS }), -1, false, undefined, ALWAYS),
+      ALWAYS,
+    );
   }, [t, index, cycle]);
 
   const style = useAnimatedStyle(() => {

@@ -48,14 +48,14 @@ export function PlanSummary() {
   const soon = unpaid.filter((b) => b.state === 'due' && b.due <= addDays(plan.today, 3)).length;
   const short = plan.freeToSpend < 0 || plan.projectedEnd < 0;
   const billsLine = late
-    ? `${late} ${late === 1 ? 'bill is' : 'bills are'} late`
+    ? `${late} ${late === 1 ? 'payment is' : 'payments are'} late`
     : soon
-      ? `${soon} ${soon === 1 ? 'bill' : 'bills'} due in the next 3 days`
+      ? `${soon} ${soon === 1 ? 'payment' : 'payments'} due in the next 3 days`
       : unpaid.length
-        ? `${unpaid.length} ${unpaid.length === 1 ? 'bill' : 'bills'} still to pay · ${fmt(plan.billsDue)}`
+        ? `${unpaid.length} ${unpaid.length === 1 ? 'payment' : 'payments'} still to pay · ${fmt(plan.billsDue)}`
         : plan.bills.length
-          ? 'All bills paid ✓'
-          : 'Plan your bills';
+          ? 'All payments made ✓'
+          : 'Plan your payments';
 
   return (
     <Pressable
@@ -101,12 +101,12 @@ function Outlook({ plan, fmt }: { plan: MonthPlan; fmt: Fmt }) {
       </ThemedText>
       <ThemedText type="smallBold" style={{ color: short ? theme.expense : theme.income }}>
         {short
-          ? `Your bills need ${fmt(-plan.freeToSpend)} more than you have`
+          ? `Your payments need ${fmt(-plan.freeToSpend)} more than you have`
           : `${fmt(wholeUnits(plan.perDay, balances.currency))} a day for the next ${plan.daysLeft} ${plan.daysLeft === 1 ? 'day' : 'days'}`}
       </ThemedText>
       <View style={[styles.sum, { borderColor: theme.border }]}>
         <Row label="💳💰 Card + cash now" value={fmt(plan.available)} />
-        <Row label="🧾 Bills still due" value={plan.billsDue ? `−${fmt(plan.billsDue)}` : fmt(0)} />
+        <Row label="🧾 Payments still due" value={plan.billsDue ? `−${fmt(plan.billsDue)}` : fmt(0)} />
         <Row label="Free to spend" value={fmt(plan.freeToSpend)} bold />
       </View>
     </Card>
@@ -141,7 +141,7 @@ function Pace({ plan, fmt }: { plan: MonthPlan; fmt: Fmt }) {
           {advice}
         </ThemedText>
         <ThemedText type="small" themeColor="textMuted">
-          Everyday spending only: bills and moves between pots aren’t counted in the pace. Money you’ll receive later isn’t
+          Everyday spending only: planned payments and moves between pots aren’t counted in the pace. Money you’ll receive later isn’t
           known yet.
         </ThemedText>
       </Card>
@@ -216,7 +216,7 @@ function Bills({ plan, fmt }: { plan: MonthPlan; fmt: Fmt }) {
   return (
     <>
       <SectionTitle
-        title="Bills this month"
+        title="Payments this month"
         right={
           <Pressable onPress={() => router.push('/bill/new')} accessibilityRole="button" hitSlop={8} style={styles.add}>
             <ThemedText type="smallBold" style={{ color: theme.accent }}>
@@ -273,10 +273,10 @@ function BillRow({ status, fmt }: { status: BillStatus; fmt: Fmt }) {
         <Pressable
           onPress={() => router.push({ pathname: '/entry', params: { bill: bill.id } })}
           accessibilityRole="button"
-          accessibilityLabel={`Pay ${bill.name}`}
+          accessibilityLabel={`Finalize ${bill.name}`}
           style={({ pressed }) => [styles.pay, { backgroundColor: theme.accent }, pressed && styles.pressed]}>
           <ThemedText type="smallBold" style={{ color: theme.onAccent }}>
-            Paid
+            Finalize
           </ThemedText>
         </Pressable>
       )}

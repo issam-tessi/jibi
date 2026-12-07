@@ -14,7 +14,7 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Database } from '@/lib/database.types';
 import { addDays, formatDay, formatMonth, formatWeek, monthRange, today, weekStart } from '@/lib/dates';
 import { minorDigits } from '@/lib/money';
-import { useMoneyFormat, usePrivacy } from '@/providers/privacy-provider';
+import { useMoneyFormat } from '@/providers/privacy-provider';
 import { db } from '@/lib/db';
 import { useFinance, type Entry } from '@/providers/finance-provider';
 import { usePreferences, type HomeView } from '@/providers/preferences-provider';
@@ -29,8 +29,7 @@ export default function HomeScreen() {
   const [view, setView] = useState<HomeView>(homeView);
   const [anchor, setAnchor] = useState(today()); // the day the Day/Week/Month views are centred on
   const [rangeRows, setRangeRows] = useState<ViewRow[]>([]);
-  const fmt = useMoneyFormat(balances.currency);
-  const { locked } = usePrivacy();
+  const fmt = useMoneyFormat(balances.currency, { spending: true });
   const openEntry = (e: Entry) => router.push({ pathname: '/edit/[id]', params: { id: e.id } });
 
   // Date range for the selected view.
@@ -197,7 +196,7 @@ export default function HomeScreen() {
               year={y}
               month={m - 1}
               spentByDay={spentByDay(rangeEntries)}
-              formatCompact={(v) => (locked ? '•' : String(Math.round(v / 10 ** minorDigits(balances.currency))))}
+              formatCompact={(v) => String(Math.round(v / 10 ** minorDigits(balances.currency)))}
               onSelectDay={(iso) => {
                 setAnchor(iso);
                 setView('day');

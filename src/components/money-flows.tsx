@@ -13,7 +13,7 @@ import { formatDay, monthRange, toISODate, today } from '@/lib/dates';
 import { useMoneyFormat } from '@/providers/privacy-provider';
 import { POTS, potIcon, potLabel, transferIcon, transferTitle } from '@/lib/pots';
 import { db } from '@/lib/db';
-import { useFinance } from '@/providers/finance-provider';
+import { rootCategoryId, topCategories, useFinance } from '@/providers/finance-provider';
 
 type ViewRow = Database['public']['Views']['entries']['Row'];
 type Leg = { kind: ViewRow['kind']; amount_cents: number; occurred_on: string; account: { kind: AccountKind } | null };
@@ -122,7 +122,10 @@ export function MoneyFlows({ year, month, monthRows }: { year: number; month: nu
     // Top 5 categories by spend keep their own node; the rest fold into "Other".
     const spendByCat = new Map<string | null, number>();
     for (const r of monthRows)
-      if (r.kind === 'expense') spendByCat.set(r.category_id, (spendByCat.get(r.category_id) ?? 0) + Math.abs(r.amount_cents));
+      if (r.kind === 'expense') {
+        const root = rootCategoryId(categories, r.category_id);
+        spendByCat.set(root, (spendByCat.get(root) ?? 0) + Math.abs(r.amount_cents));
+      }
     const topCategoryIds = new Set(
       [...spendByCat.entries()]
         .filter(([id]) => id)
@@ -136,7 +139,7 @@ export function MoneyFlows({ year, month, monthRows }: { year: number; month: nu
       { key: 'card', label: '💳 Card', color: palette[0], column: 1 },
       { key: 'cash', label: '💰 Cash', color: theme.income, column: 2 },
       { key: 'savings', label: '🐷 Savings', color: palette[2], column: 3 },
-      ...categories
+      ...topCategories(categories)
         .filter((c) => topCategoryIds.has(c.id))
         .map((c) => ({ key: `cat:${c.id}`, label: `${c.icon} ${c.name}`, color: colorFor(c.color_slot), column: 3 })),
       { key: 'cat:other', label: '• Other', color: theme.textMuted, column: 3 },
@@ -148,7 +151,7 @@ export function MoneyFlows({ year, month, monthRows }: { year: number; month: nu
     for (const r of monthRows) {
       const v = Math.abs(r.amount_cents);
       if (r.kind === 'income') add('in', r.account_kind, v);
-      else if (r.kind === 'expense') add(r.account_kind, catKey(r.category_id), v);
+      else if (r.kind === 'expense') add(r.account_kind, catKey(rootCategoryId(categories, r.category_id)), v);
       else if (r.to_account_kind === 'savings') add(r.account_kind, 'savings', v);
       else if (r.account_kind === 'card' && r.to_account_kind === 'cash') add('card', 'cash', v);
       else if (r.account_kind === 'cash' && r.to_account_kind === 'card') add('card', 'cash', -v); // net withdrawals

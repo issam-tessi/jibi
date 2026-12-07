@@ -232,7 +232,7 @@ async function potId(database: SQLiteDatabase, pot: string) {
 type Snapshot = Record<string, Primitive>;
 const SNAPSHOT_COLUMNS = {
   transactions: ['id', 'account_id', 'category_id', 'kind', 'transfer_id', 'amount_cents', 'occurred_on', 'note', 'created_at', 'bill_id'],
-  categories: ['id', 'name', 'icon', 'color_slot', 'created_at'],
+  categories: ['id', 'name', 'icon', 'color_slot', 'created_at', 'parent_id'],
 } as const;
 
 /** Writes one snapshot back (insert or overwrite). */
@@ -287,10 +287,13 @@ const RPCS = {
       return null;
     }),
 
-  /** Deletes a category; its payments go back to "To sort" in the same undoable action. */
+  /** Deletes a category and its subcategories; their payments go back to "To sort" in the same undoable action. */
   delete_category: async (a: { id: string }) =>
     write(async (database) => {
-      await database.runAsync('UPDATE transactions SET category_id = NULL WHERE category_id = ?', [a.id]);
+      const family = 'SELECT id FROM categories WHERE id = ? OR parent_id = ?';
+      await database.runAsync(`UPDATE transactions SET category_id = NULL WHERE category_id IN (${family})`, [a.id, a.id]);
+      // Subcategories first, so undo (which restores in reverse) brings the parent back before them.
+      await database.runAsync('DELETE FROM categories WHERE parent_id = ?', [a.id]);
       await database.runAsync('DELETE FROM categories WHERE id = ?', [a.id]);
       return null;
     }),
@@ -308,16 +311,22 @@ const RPCS = {
       const snap = (r: HistoryRow) => JSON.parse((a.redo ? r.new_row : r.old_row) ?? 'null') as Snapshot;
       await database.runAsync("UPDATE meta SET v = 1 WHERE k = 'replaying'");
       try {
-        // 1) Rows that must exist again: categories first, since transactions reference them.
+        // Order by what references what: transactions -> subcategories -> categories.
+        const rank = (r: HistoryRow) => {
+          if (r.table_name === 'transactions') return 2;
+          const s = JSON.parse(r.new_row ?? r.old_row ?? 'null') as Snapshot | null;
+          return s?.parent_id ? 1 : 0;
+        };
+        // 1) Rows that must exist again: parents first, since the others reference them.
         const restore = rows.filter((r) => r.op === (a.redo ? 'insert' : 'delete'))
-          .sort((x, y) => Number(x.table_name === 'transactions') - Number(y.table_name === 'transactions') || x.id - y.id);
+          .sort((x, y) => rank(x) - rank(y) || x.id - y.id);
         for (const r of restore) await put(database, r.table_name, snap(r));
         // 2) Updates go back to their before (undo) or after (redo) state.
         const updates = rows.filter((r) => r.op === 'update').sort((x, y) => (a.redo ? x.id - y.id : y.id - x.id));
         for (const r of updates) await put(database, r.table_name, snap(r));
-        // 3) Rows that must disappear: transactions first.
+        // 3) Rows that must disappear: transactions first, parent categories last.
         const remove = rows.filter((r) => r.op === (a.redo ? 'delete' : 'insert'))
-          .sort((x, y) => Number(x.table_name === 'categories') - Number(y.table_name === 'categories') || y.id - x.id);
+          .sort((x, y) => rank(y) - rank(x) || y.id - x.id);
         for (const r of remove) await database.runAsync(`DELETE FROM ${r.table_name} WHERE id = ?`, [r.row_id]);
       } finally {
         await database.runAsync("UPDATE meta SET v = 0 WHERE k = 'replaying'");

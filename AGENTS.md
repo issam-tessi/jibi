@@ -21,7 +21,11 @@ npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Run lint and typecheck before declaring any task done.
+Do not run lint or typecheck unless the user explicitly asks for it.
+
+## Git
+
+Always commit and push directly to `main`. No feature branches or pull requests unless the user asks for one.
 
 ## Navigation & Routing
 

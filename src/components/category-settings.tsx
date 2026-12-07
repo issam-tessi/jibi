@@ -7,7 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Input, SectionTitle } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useCategoryColor, useTheme } from '@/hooks/use-theme';
-import { useFinance, type Category } from '@/providers/finance-provider';
+import { subcategoriesOf, topCategories, useFinance, type Category } from '@/providers/finance-provider';
 
 function duplicateNameMessage(err: string) {
   return /duplicate|UNIQUE/.test(err) ? 'You already have a category with that name.' : err;
@@ -22,6 +22,7 @@ export function CategorySettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const tops = topCategories(categories);
 
   async function add() {
     if (!name.trim()) return setError('Give it a name.');
@@ -39,7 +40,7 @@ export function CategorySettings() {
   return (
     <>
       <SectionTitle
-        title={`Categories · ${categories.length}`}
+        title={`Categories · ${tops.length}`}
         right={
           <Pressable onPress={() => setAdding(!adding)} hitSlop={8} accessibilityRole="button">
             <ThemedText type="smallBold" style={{ color: theme.accent }}>
@@ -50,12 +51,13 @@ export function CategorySettings() {
       />
       <Card style={styles.list}>
         <ThemedText type="small" themeColor="textSecondary">
-          Tap a category to rename it or change its icon.
+          Tap a category to rename it, change its icon or add subcategories.
         </ThemedText>
-        {categories.map((c) => (
+        {tops.map((c) => (
           <CategoryRow
             key={c.id}
             category={c}
+            subs={subcategoriesOf(categories, c.id)}
             onPress={() => router.push({ pathname: '/category/[id]', params: { id: c.id } })}
           />
         ))}
@@ -83,7 +85,7 @@ export function CategorySettings() {
   );
 }
 
-function CategoryRow({ category, onPress }: { category: Category; onPress: () => void }) {
+function CategoryRow({ category, subs, onPress }: { category: Category; subs: Category[]; onPress: () => void }) {
   const colorFor = useCategoryColor();
   const color = colorFor(category.color_slot);
   return (
@@ -95,7 +97,14 @@ function CategoryRow({ category, onPress }: { category: Category; onPress: () =>
       <View style={[styles.bubble, { backgroundColor: color + '26', borderColor: color }]}>
         <ThemedText style={styles.rowIcon}>{category.icon}</ThemedText>
       </View>
-      <ThemedText style={styles.rowName}>{category.name}</ThemedText>
+      <View style={styles.rowName}>
+        <ThemedText>{category.name}</ThemedText>
+        {subs.length > 0 && (
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+            {subs.map((s) => s.name).join(' · ')}
+          </ThemedText>
+        )}
+      </View>
       <ThemedText themeColor="textMuted">›</ThemedText>
     </Pressable>
   );

@@ -9,7 +9,8 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 /** Shell for modal screens: an iOS sheet nav bar (Cancel leading, centred title) over a grouped, scrolling body. */
-export function Sheet({ title, children }: PropsWithChildren<{ title: string }>) {
+/** `closeLabel` replaces "Cancel" when closing keeps what's on screen (e.g. a session that keeps running). */
+export function Sheet({ title, closeLabel = 'Cancel', children }: PropsWithChildren<{ title: string; closeLabel?: string }>) {
   const theme = useTheme();
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
@@ -19,7 +20,7 @@ export function Sheet({ title, children }: PropsWithChildren<{ title: string }>)
           <View style={[styles.grabber, { backgroundColor: theme.backgroundSelected }]} />
           <View style={styles.header}>
             <Pressable onPress={close} hitSlop={12} accessibilityRole="button" style={styles.side}>
-              <ThemedText style={{ color: theme.accent }}>Cancel</ThemedText>
+              <ThemedText style={{ color: theme.accent }}>{closeLabel}</ThemedText>
             </Pressable>
             <ThemedText type="headline" style={styles.title} numberOfLines={1} accessibilityRole="header">
               {title}
