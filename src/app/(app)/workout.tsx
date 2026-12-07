@@ -10,11 +10,11 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmAction } from '@/lib/confirm';
 import { toISODate, today } from '@/lib/dates';
-import { EXERCISES, WORKOUT_TYPES } from '@/lib/workouts';
+import { EXERCISES, WORKOUT_DRAFT_KEY, WORKOUT_TYPES } from '@/lib/workouts';
 import { useGym } from '@/providers/gym-provider';
 import { useWorkouts } from '@/providers/workout-provider';
 
-const DRAFT_KEY = 'jibi.workout.draft';
+const DRAFT_KEY = WORKOUT_DRAFT_KEY;
 
 /** Text fields while editing; parsed on save. */
 type EditSet = { weight: string; reps: string };

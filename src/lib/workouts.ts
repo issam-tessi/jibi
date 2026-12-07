@@ -16,3 +16,6 @@ export const EXERCISES: Record<string, string[]> = {
 export const oneRepMax = (weight: number, reps: number) => (reps === 1 ? weight : weight * (1 + reps / 30));
 
 export const formatKg = (kg: number) => `${Number.isInteger(kg) ? kg : kg.toFixed(1)} kg`;
+
+/** Where the unfinished workout is kept between visits. */
+export const WORKOUT_DRAFT_KEY = 'jibi.workout.draft';

@@ -9,7 +9,7 @@ import { Card, SectionTitle } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { addDays, formatDay, toISODate, today, weekStart } from '@/lib/dates';
-import { formatKg, oneRepMax } from '@/lib/workouts';
+import { WORKOUT_DRAFT_KEY, formatKg, oneRepMax } from '@/lib/workouts';
 import { usePreferences } from '@/providers/preferences-provider';
 import { useWorkouts, type Workout } from '@/providers/workout-provider';
 
@@ -27,7 +27,7 @@ export function WorkoutsModule() {
 
   useFocusEffect(
     useCallback(() => {
-      AsyncStorage.getItem('jibi.workout.draft')
+      AsyncStorage.getItem(WORKOUT_DRAFT_KEY)
         .then((raw) => setHasDraft(!!raw && JSON.parse(raw).exercises?.length > 0))
         .catch(() => {});
     }, [])
