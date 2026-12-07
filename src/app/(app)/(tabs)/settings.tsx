@@ -114,6 +114,7 @@ function ResetData() {
   const workouts = useWorkouts();
   const plan = usePlan();
   const panic = usePanic();
+  const session = useSession();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
 
@@ -131,6 +132,8 @@ function ResetData() {
     setBusy(true);
     try {
       if (panic.active) await panic.deactivate(false);
+      // A gym session in progress would otherwise be saved later against the wiped data.
+      if (session.active) await session.discard();
       await db.resetProfileData();
       await AsyncStorage.removeItem(WORKOUT_DRAFT_KEY).catch(() => {});
       await Promise.all([finance.refresh(), cigarettes.refresh(), gym.refresh(), prayers.refresh(), workouts.refresh(), plan.refresh()]);
@@ -148,7 +151,7 @@ function ResetData() {
       <Card style={styles.section}>
         <ThemedText type="small" themeColor="textSecondary">
           Start over: delete everything you logged on this device and go back to the default pots and categories. Your
-          profile, password and settings stay.
+          profile, password, settings and routines stay.
         </ThemedText>
         <Button title={busy ? 'Resetting…' : 'Reset my data'} variant="danger" disabled={busy} onPress={resetData} />
         {message && (
