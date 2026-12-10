@@ -13,6 +13,7 @@ export const setFromRow = (r: SetRow): SetData => ({
   speed: r.speed_kmh,
   incline: r.incline,
   distance: r.distance_km,
+  type: r.set_type ?? 'working',
 });
 
 /** What you did on an exercise before: the sets from the most recent workout that had it, and the best estimated 1RM. */

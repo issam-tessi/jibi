@@ -45,6 +45,7 @@ const setRows = (workoutId: string, exercises: DraftExercise[]) => {
       incline: s.incline,
       distance_km: s.distance,
       done_at: s.at ?? null,
+      set_type: s.type ?? 'working',
     }))
   );
 };

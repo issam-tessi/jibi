@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { describeSet, formatKg } from '@/lib/exercises';
+import { describeSets } from '@/lib/exercises';
 import { formatMinutes, setFromRow } from '@/lib/workouts';
 import { useSession } from '@/providers/session-provider';
 import type { Workout } from '@/providers/workout-provider';
@@ -57,19 +57,9 @@ export function WorkoutSummary({ workout: w, maxExercises = 6 }: { workout: Work
       </View>
       {entries.slice(0, maxExercises).map(([name, sets]) => {
         const kind = kindOf(name);
-        const data = sets.map(setFromRow);
-        let line: string;
-        if (kind === 'weights') {
-          const top = Math.max(...data.map((s) => s.weight ?? 0));
-          const reps = [...new Set(data.map((s) => s.reps))];
-          line = `${sets.length} × ${reps.length === 1 ? reps[0] : reps.join('/')}${top ? ` · top ${formatKg(top)}` : ''}`;
-        } else if (sets.length === 1 || kind === 'cardio') {
-          line = data.map((s) => describeSet(s, kind, name)).join(' + ');
-        } else {
-          line = `${sets.length} sets · ${data.map((s) => describeSet(s, kind, name)).join(', ')}`;
-        }
+        const line = describeSets(sets.map(setFromRow), kind, name);
         return (
-          <ThemedText key={name} type="small" themeColor="textSecondary" numberOfLines={1}>
+          <ThemedText key={name} type="small" themeColor="textSecondary" numberOfLines={2}>
             {name} · {line}
           </ThemedText>
         );

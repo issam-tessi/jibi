@@ -269,7 +269,23 @@ const V5 = `
   );
 `;
 
-export const MIGRATIONS = [V1, V2, V3, V4, V5];
+// V6: sets have a type (warm-up, working, to failure, drop), and assisted machines (assisted dips / pull-ups)
+// are their own kind: the weight is how much the machine helps. custom_exercises is rebuilt for the new kind.
+const V6 = `
+  ALTER TABLE workout_sets ADD COLUMN set_type TEXT NOT NULL DEFAULT 'working'
+    CHECK (set_type IN ('warmup', 'working', 'failure', 'drop'));
+
+  CREATE TABLE custom_exercises_v6 (
+    name TEXT PRIMARY KEY COLLATE NOCASE CHECK (length(name) BETWEEN 1 AND 60),
+    kind TEXT NOT NULL CHECK (kind IN ('weights', 'bodyweight', 'assisted', 'cardio', 'timed')),
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  INSERT INTO custom_exercises_v6 (name, kind, created_at) SELECT name, kind, created_at FROM custom_exercises;
+  DROP TABLE custom_exercises;
+  ALTER TABLE custom_exercises_v6 RENAME TO custom_exercises;
+`;
+
+export const MIGRATIONS = [V1, V2, V3, V4, V5, V6];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /** Starting point for a brand-new profile (same as the old Supabase sign-up trigger). */

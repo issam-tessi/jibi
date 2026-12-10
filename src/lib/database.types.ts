@@ -9,10 +9,35 @@ export type PrayerName = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 export type PrayerStatus = 'jamaah' | 'ontime' | 'late' | 'missed';
 export type BillRepeat = 'monthly' | 'once';
 
-export type ExerciseKind = 'weights' | 'bodyweight' | 'cardio' | 'timed';
+export type ExerciseKind = 'weights' | 'bodyweight' | 'assisted' | 'cardio' | 'timed';
+/** Warm-up, a normal working set, a set taken to failure, or a drop straight after the previous set. */
+export type SetType = 'warmup' | 'working' | 'failure' | 'drop';
+/** One planned set of a routine (or a phase, for cardio). Unused fields are null. */
+export type PlanSet = {
+  type: SetType;
+  weight: number | null;
+  reps: number | null;
+  seconds: number | null;
+  speed: number | null;
+  incline: number | null;
+  distance: number | null;
+};
 export type WorkoutOrigin = 'routine' | 'modified' | 'custom';
-/** One exercise of a saved routine, with its target: sets × reps, minutes (cardio) or sets × seconds (holds). */
-export type RoutineExercise = { name: string; sets: number; reps: number; minutes?: number; seconds?: number };
+/**
+ * One exercise of a saved routine: every planned set (warm-ups, working sets, drops, cardio phases), how you do
+ * it in your own words, and whether it's optional. Routines saved before plans existed only have
+ * sets/reps/minutes/seconds; `planOf` turns those into a plan.
+ */
+export type RoutineExercise = {
+  name: string;
+  plan?: PlanSet[];
+  note?: string;
+  optional?: boolean;
+  sets?: number;
+  reps?: number;
+  minutes?: number;
+  seconds?: number;
+};
 
 export type Database = {
   public: {
@@ -263,6 +288,7 @@ export type Database = {
           incline: number | null;
           distance_km: number | null;
           done_at: string | null;
+          set_type: SetType;
         };
         Insert: {
           id?: string;
@@ -277,6 +303,7 @@ export type Database = {
           incline?: number | null;
           distance_km?: number | null;
           done_at?: string | null;
+          set_type?: SetType;
         };
         Update: Partial<Database['public']['Tables']['workout_sets']['Insert']>;
         Relationships: [

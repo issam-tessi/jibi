@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { ExercisePicker } from '@/components/exercise-picker';
-import { SetInput, fieldsFrom, parseFields, type SetFields } from '@/components/set-input';
+import { PlanEditor } from '@/components/set-wheels';
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, Input } from '@/components/ui';
@@ -11,13 +11,13 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmAction } from '@/lib/confirm';
 import { formatDay, shiftDay, toISODate, today } from '@/lib/dates';
-import { KINDS, isValidSet, type ExerciseKind } from '@/lib/exercises';
+import { KINDS, cleanSet, defaultPlan, describeSets, emptySet, isValidSet, planOf, type PlanSet } from '@/lib/exercises';
 import { exerciseHistory, setFromRow } from '@/lib/workouts';
 import { useGym } from '@/providers/gym-provider';
 import { originOf, useSession, type Routine } from '@/providers/session-provider';
 import { useWorkouts, type Workout } from '@/providers/workout-provider';
 
-type EditExercise = { name: string; sets: SetFields[] };
+type EditExercise = { name: string; sets: PlanSet[] };
 type Draft = { name: string | null; routineId: string | null; note: string; exercises: EditExercise[]; day: string; startMin: number; minutes: number };
 
 const DURATIONS = [30, 45, 60, 75, 90, 120];
@@ -45,7 +45,7 @@ export default function WorkoutScreen() {
   return <WorkoutForm key={existing?.id ?? 'new'} existing={existing} />;
 }
 
-function draftFrom(w: Workout | undefined, kindOf: (n: string) => ExerciseKind): Draft {
+function draftFrom(w: Workout | undefined): Draft {
   if (!w) {
     const d = new Date(Date.now() - 60 * 60 * 1000);
     return { name: null, routineId: null, note: '', exercises: [], day: toISODate(d), startMin: Math.floor((d.getHours() * 60 + d.getMinutes()) / 15) * 15, minutes: 60 };
@@ -55,7 +55,7 @@ function draftFrom(w: Workout | undefined, kindOf: (n: string) => ExerciseKind):
   for (const s of w.sets) {
     let e = exercises.find((x) => x.name === s.exercise);
     if (!e) exercises.push((e = { name: s.exercise, sets: [] }));
-    e.sets.push(fieldsFrom(setFromRow(s), kindOf(s.exercise)));
+    e.sets.push({ ...emptySet(), ...setFromRow(s), type: s.set_type ?? 'working' });
   }
   return {
     name: w.name,
@@ -73,8 +73,9 @@ function WorkoutForm({ existing }: { existing?: Workout }) {
   const { workouts, saveWorkout, updateWorkout, deleteWorkout } = useWorkouts();
   const { visits, checkIn } = useGym();
   const { routines, kindOf } = useSession();
-  const [draft, setDraft] = useState<Draft>(() => draftFrom(existing, kindOf));
+  const [draft, setDraft] = useState<Draft>(() => draftFrom(existing));
   const [adding, setAdding] = useState(!existing);
+  const [open, setOpen] = useState<string | null>(null);
   const wentThatDay = visits.some((v) => toISODate(new Date(v.visited_at)) === draft.day);
   const [checkInChoice, setCheckIn] = useState<boolean | null>(null);
   const alsoCheckIn = !existing && (checkInChoice ?? !wentThatDay);
@@ -84,32 +85,30 @@ function WorkoutForm({ existing }: { existing?: Workout }) {
   const update = (fn: (d: Draft) => Draft) => setDraft((d) => fn(JSON.parse(JSON.stringify(d)) as Draft));
   const routine = routines.find((r) => r.id === draft.routineId);
 
-  const lastFields = (name: string, target?: Routine['exercises'][number]) => {
-    const h = exerciseHistory(workouts, name, existing?.id);
-    return fieldsFrom(h.last[0] ?? null, kindOf(name), target);
-  };
-  const addExercise = (name: string) =>
+  const lastTime = (name: string) => exerciseHistory(workouts, name, existing?.id).last;
+  const addExercise = (name: string) => {
     update((d) => {
-      if (!d.exercises.some((e) => e.name.toLowerCase() === name.toLowerCase())) d.exercises.push({ name, sets: [lastFields(name)] });
+      if (!d.exercises.some((e) => e.name.toLowerCase() === name.toLowerCase()))
+        d.exercises.push({ name, sets: defaultPlan(kindOf(name), name, lastTime(name)) });
       return d;
     });
+    setOpen(name);
+  };
 
   // Picking a routine fills in its exercises (with their target number of sets) and links the workout to it.
   const applyRoutine = (r: Routine) =>
     update((d) => {
       if (d.routineId === r.id) return { ...d, routineId: null, name: null };
       for (const e of r.exercises) {
-        if (d.exercises.some((x) => x.name.toLowerCase() === e.name.toLowerCase())) continue;
-        const f = lastFields(e.name, e);
-        const n = kindOf(e.name) === 'cardio' ? 1 : e.sets;
-        d.exercises.push({ name: e.name, sets: Array.from({ length: n }, () => ({ ...f })) });
+        if (e.optional || d.exercises.some((x) => x.name.toLowerCase() === e.name.toLowerCase())) continue;
+        d.exercises.push({ name: e.name, sets: planOf(e, kindOf(e.name)) });
       }
       return { ...d, routineId: r.id, name: r.name };
     });
 
   async function save() {
     const exercises = draft.exercises
-      .map((e) => ({ name: e.name, sets: e.sets.map((f) => parseFields(f, kindOf(e.name))).filter((s) => isValidSet(s, kindOf(e.name))) }))
+      .map((e) => ({ name: e.name, sets: e.sets.map((x) => cleanSet(x, kindOf(e.name))).filter((x) => isValidSet(x, kindOf(e.name))) }))
       .filter((e) => e.sets.length);
     if (!exercises.length) return setError('Add at least one exercise with a set filled in.');
     const at = startOf(draft);
@@ -204,28 +203,18 @@ function WorkoutForm({ existing }: { existing?: Workout }) {
                 </ThemedText>
               </Pressable>
             </View>
-            {e.sets.map((f, si) => (
-              <View key={si} style={styles.setRow}>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.setNum}>
-                  {si + 1}
+            {open === e.name ? (
+              <PlanEditor kind={kind} name={e.name} sets={e.sets} onChange={(sets) => update((d) => ((d.exercises[ei].sets = sets), d))} />
+            ) : (
+              <Pressable onPress={() => setOpen(e.name)} accessibilityRole="button" hitSlop={4}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {describeSets(e.sets, kind, e.name) || 'No sets yet'}
                 </ThemedText>
-                <SetInput compact kind={kind} name={e.name} value={f} onChange={(v) => update((d) => ((d.exercises[ei].sets[si] = v), d))} />
-                <Pressable
-                  onPress={() => update((d) => ((d.exercises[ei].sets = d.exercises[ei].sets.filter((_, i) => i !== si)), d))}
-                  hitSlop={8}
-                  style={styles.removeSet}
-                  accessibilityLabel={`Remove set ${si + 1}`}>
-                  <ThemedText type="small" themeColor="textMuted">
-                    ✕
-                  </ThemedText>
-                </Pressable>
-              </View>
-            ))}
-            <Pressable onPress={() => update((d) => (d.exercises[ei].sets.push({ ...(d.exercises[ei].sets.at(-1) ?? lastFields(e.name)) }), d))} hitSlop={6}>
-              <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                ＋ {kind === 'cardio' ? 'Add another bout' : 'Add set'}
-              </ThemedText>
-            </Pressable>
+                <ThemedText type="smallBold" style={{ color: theme.accent }}>
+                  Edit sets ›
+                </ThemedText>
+              </Pressable>
+            )}
           </Card>
         );
       })}

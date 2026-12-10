@@ -1,21 +1,27 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
 import { ExercisePicker } from '@/components/exercise-picker';
+import { PlanEditor } from '@/components/set-wheels';
 import { Button, Card, Input } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmAction } from '@/lib/confirm';
 import type { RoutineExercise } from '@/lib/database.types';
-import { KINDS, describeTarget } from '@/lib/exercises';
+import { KINDS, defaultPlan, describePlan, planOf } from '@/lib/exercises';
+import { exerciseHistory } from '@/lib/workouts';
+import { useWorkouts } from '@/providers/workout-provider';
 import { useSession, type Routine } from '@/providers/session-provider';
 
 const EMOJIS = ['🏋️', '🫸', '🪢', '🦵', '💪', '🔥', '🏃', '🧘', '🥊', '⭐', '🎯', '⚡'];
 
-/** Create (`/routine/new`) or edit a saved routine: a name, an emoji and an ordered list of exercises with target sets × reps. */
+/**
+ * Create (`/routine/new`) or edit a routine: a name, an emoji and the exercises in order, each with every set
+ * planned (warm-ups, working sets, drops, or cardio phases), a note on how you do it, and whether it's optional.
+ */
 export default function RoutineScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { routines } = useSession();
@@ -33,9 +39,13 @@ export default function RoutineScreen() {
 function RoutineForm({ routine }: { routine: Routine | null }) {
   const theme = useTheme();
   const { saveRoutine, deleteRoutine, kindOf } = useSession();
+  const { workouts } = useWorkouts();
   const [name, setName] = useState(routine?.name ?? '');
   const [emoji, setEmoji] = useState(routine?.emoji ?? EMOJIS[0]);
-  const [exercises, setExercises] = useState<RoutineExercise[]>(routine?.exercises ?? []);
+  const [exercises, setExercises] = useState<RoutineExercise[]>(() =>
+    (routine?.exercises ?? []).map((e) => ({ name: e.name, note: e.note, optional: e.optional, plan: planOf(e, kindOf(e.name)) }))
+  );
+  const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,10 +61,9 @@ function RoutineForm({ routine }: { routine: Routine | null }) {
   const add = (n: string) => {
     const clean = n.trim();
     if (!clean || exercises.some((e) => e.name.toLowerCase() === clean.toLowerCase())) return;
-    const kind = kindOf(clean);
-    const target =
-      kind === 'cardio' ? { sets: 1, reps: 1, minutes: 20 } : kind === 'timed' ? { sets: 3, reps: 1, seconds: 45 } : { sets: 3, reps: 10 };
-    setExercises((xs) => [...xs, { name: clean, ...target }]);
+    const plan = defaultPlan(kindOf(clean), clean, exerciseHistory(workouts, clean).last);
+    setExercises((xs) => [...xs, { name: clean, plan }]);
+    setOpen(clean);
   };
 
   async function save() {
@@ -94,40 +103,59 @@ function RoutineForm({ routine }: { routine: Routine | null }) {
         <ThemedText type="headline">Exercises</ThemedText>
         {exercises.length === 0 && (
           <ThemedText type="small" themeColor="textSecondary">
-            Your template: the exercises you do, in order, with what you aim for. During a workout you can still add, skip or change anything.
+            Your template: the exercises in order, and for each one every set you plan — warm-ups, working sets, drops, or cardio phases (time, speed, incline). During a workout you can still change anything.
           </ThemedText>
         )}
         {exercises.map((e, i) => {
           const kind = kindOf(e.name);
           const info = KINDS.find((k) => k.value === kind)!;
+          const plan = e.plan ?? [];
+          const isOpen = open === e.name;
           return (
             <View key={e.name} style={[styles.exercise, { backgroundColor: theme.backgroundElement }]}>
-              <View style={styles.row}>
-                <ThemedText type="smallBold" style={styles.flex} numberOfLines={2}>
-                  {i + 1}. {e.name}
-                </ThemedText>
+              <Pressable onPress={() => setOpen(isOpen ? null : e.name)} accessibilityRole="button" style={styles.row}>
+                <View style={styles.flex}>
+                  <ThemedText type="smallBold" numberOfLines={2}>
+                    {i + 1}. {e.name}
+                    {e.optional ? (
+                      <ThemedText type="small" themeColor="textMuted">
+                        {'  '}optional
+                      </ThemedText>
+                    ) : null}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                    {info.icon} {describePlan(plan, kind)}
+                  </ThemedText>
+                </View>
                 <Small label="↑" onPress={() => move(i, -1)} />
                 <Small label="↓" onPress={() => move(i, 1)} />
-                <Small label="✕" onPress={() => setExercises((xs) => xs.filter((_, j) => j !== i))} />
-              </View>
-              <ThemedText type="small" themeColor="textSecondary">
-                {info.icon} {info.label} · target {describeTarget(e, kind)}
-              </ThemedText>
-              <View style={styles.row}>
-                {kind === 'cardio' ? (
-                  <Count label="min" value={e.minutes ?? 20} step={5} onChange={(minutes) => edit(i, { minutes: Math.min(240, Math.max(5, minutes)) })} />
-                ) : (
-                  <>
-                    <Count label={e.sets === 1 ? 'set' : 'sets'} value={e.sets} onChange={(sets) => edit(i, { sets: Math.min(10, Math.max(1, sets)) })} />
-                    <ThemedText themeColor="textMuted">×</ThemedText>
-                    {kind === 'timed' ? (
-                      <Count label="s" value={e.seconds ?? 45} step={5} onChange={(seconds) => edit(i, { seconds: Math.min(600, Math.max(5, seconds)) })} />
-                    ) : (
-                      <Count label="reps" value={e.reps} onChange={(reps) => edit(i, { reps: Math.min(100, Math.max(1, reps)) })} />
-                    )}
-                  </>
-                )}
-              </View>
+                <ThemedText style={{ color: theme.accent }}>{isOpen ? '▾' : '▸'}</ThemedText>
+              </Pressable>
+              {isOpen && (
+                <>
+                  <PlanEditor kind={kind} name={e.name} sets={plan} onChange={(p) => edit(i, { plan: p })} />
+                  <TextInput
+                    value={e.note ?? ''}
+                    onChangeText={(note) => edit(i, { note: note || undefined })}
+                    placeholder={kind === 'cardio' ? 'Note, e.g. keep 5.4 km/h, raise the incline each phase' : 'How you do it, e.g. 5 reps → hold 5 s, ×3'}
+                    placeholderTextColor={theme.textMuted}
+                    maxLength={140}
+                    multiline
+                    style={[styles.note, { backgroundColor: theme.card, color: theme.text }]}
+                  />
+                  <View style={styles.row}>
+                    <ThemedText type="small" style={styles.flex}>
+                      Optional — some days I skip it
+                    </ThemedText>
+                    <Switch value={!!e.optional} onValueChange={(optional) => edit(i, { optional: optional || undefined })} trackColor={{ true: theme.accent }} />
+                  </View>
+                  <Pressable onPress={() => setExercises((xs) => xs.filter((_, j) => j !== i))} hitSlop={6} style={styles.removeEx}>
+                    <ThemedText type="small" style={{ color: theme.expense }}>
+                      Remove {e.name} from the routine
+                    </ThemedText>
+                  </Pressable>
+                </>
+              )}
             </View>
           );
         })}
@@ -157,23 +185,6 @@ function Small({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-function Count({ label, value, onChange, step = 1 }: { label: string; value: number; onChange: (v: number) => void; step?: number }) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.count, { backgroundColor: theme.card }]}>
-      <Pressable onPress={() => onChange(value - step)} hitSlop={6} accessibilityLabel={`Fewer ${label}`} style={styles.countBtn}>
-        <ThemedText type="headline">−</ThemedText>
-      </Pressable>
-      <ThemedText type="smallBold" style={styles.countText}>
-        {value} {label}
-      </ThemedText>
-      <Pressable onPress={() => onChange(value + step)} hitSlop={6} accessibilityLabel={`More ${label}`} style={styles.countBtn}>
-        <ThemedText type="headline">＋</ThemedText>
-      </Pressable>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   emojis: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
@@ -183,7 +194,6 @@ const styles = StyleSheet.create({
   exercise: { borderRadius: Radius.medium, padding: Spacing.two, gap: Spacing.two },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   small: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  count: { flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: Radius.small },
-  countBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  countText: { flex: 1, textAlign: 'center' },
+  note: { borderRadius: Radius.small, paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, fontSize: 15, minHeight: 40 },
+  removeEx: { alignItems: 'center', paddingVertical: Spacing.one },
 });

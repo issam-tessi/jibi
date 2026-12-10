@@ -1,18 +1,22 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
 
-import type { ExerciseKind, RoutineExercise, Tables, WorkoutOrigin } from '@/lib/database.types';
+import type { ExerciseKind, PlanSet, RoutineExercise, Tables, WorkoutOrigin } from '@/lib/database.types';
 import { db } from '@/lib/db';
-import { emptySet, kindOf as baseKindOf, type SetData } from '@/lib/exercises';
+import { cleanSet, defaultPlan, emptySet, kindOf as baseKindOf, planOf } from '@/lib/exercises';
+import { exerciseHistory } from '@/lib/workouts';
 import { useGym } from '@/providers/gym-provider';
 import { useWorkouts } from '@/providers/workout-provider';
 
 export type Routine = Tables<'routines'>;
 export type RoutineDraft = { name: string; emoji: string; exercises: RoutineExercise[] };
 
-export type LiveSet = SetData & { at: string };
-export type Target = Omit<RoutineExercise, 'name'>;
-export type LiveExercise = { name: string; target: Target | null; sets: LiveSet[] };
+export type LiveSet = PlanSet & { at: string };
+/**
+ * An exercise in a session: the sets planned (from the routine, changeable on the spot) and the sets done.
+ * Set i of `sets` is the one planned as `plan[i]`; there are always at least as many planned as done.
+ */
+export type LiveExercise = { name: string; plan: PlanSet[]; sets: LiveSet[]; note?: string; optional?: boolean; skipped?: boolean };
 /** A session in progress. Lives on the device (survives closing the app) until it's finished or discarded. */
 export type ActiveSession = {
   startedAt: string;
@@ -29,20 +33,16 @@ export type ActiveSession = {
 
 const ACTIVE_KEY = 'jibi.session.active';
 
-/** Done exactly as the routine (same exercises, any order), changed from it, or custom. */
-export function originOf(routine: Routine | undefined, exerciseNames: string[]): WorkoutOrigin {
+/**
+ * Done as the routine (every exercise that isn't optional, nothing extra, any order), changed from it, or custom.
+ * Weights and reps changing from week to week doesn't count as a change.
+ */
+export function originOf(routine: Routine | undefined, doneNames: string[]): WorkoutOrigin {
   if (!routine) return 'custom';
-  const a = [...new Set(routine.exercises.map((e) => e.name.toLowerCase()))].sort();
-  const b = [...new Set(exerciseNames.map((n) => n.toLowerCase()))].sort();
-  return a.length === b.length && a.every((n, i) => n === b[i]) ? 'routine' : 'modified';
-}
-
-/** A target for an exercise that isn't in the routine, taken from what was done. */
-export function targetFromSets(kind: ExerciseKind, sets: SetData[]): Target {
-  const last = sets.at(-1);
-  if (kind === 'cardio') return { sets: 1, reps: 1, minutes: Math.max(1, Math.round((last?.seconds ?? 1200) / 60)) };
-  if (kind === 'timed') return { sets: Math.max(1, sets.length), reps: 1, seconds: last?.seconds ?? 45 };
-  return { sets: Math.max(1, sets.length), reps: last?.reps ?? 10 };
+  const done = new Set(doneNames.map((n) => n.toLowerCase()));
+  const all = new Set(routine.exercises.map((e) => e.name.toLowerCase()));
+  const required = routine.exercises.filter((e) => !e.optional).map((e) => e.name.toLowerCase());
+  return required.every((n) => done.has(n)) && [...done].every((n) => all.has(n)) ? 'routine' : 'modified';
 }
 
 type SessionState = {
@@ -66,10 +66,21 @@ type SessionActions = {
   start: (routine: Routine | null) => Promise<string | null>;
   /** Changes the session in progress. */
   update: (fn: (s: ActiveSession) => ActiveSession) => void;
-  logSet: (exerciseIndex: number, set: SetData) => void;
+  /** Logs the next set of an exercise. */
+  logSet: (exerciseIndex: number, set: PlanSet) => void;
+  /** Fixes a set already done. */
+  editSet: (exerciseIndex: number, setIndex: number, set: PlanSet) => void;
+  /** Removes a done set (and its place in the plan). */
   removeSet: (exerciseIndex: number, setIndex: number) => void;
+  /** Changes the sets still to do: add, edit or drop planned sets. */
+  setPlan: (exerciseIndex: number, plan: PlanSet[]) => void;
   addExercise: (name: string) => void;
-  /** Saves the session as a workout (start → now) and clears it; optionally rewrites its routine to match. */
+  /** Skips an exercise today (it stays in the routine). */
+  skipExercise: (exerciseIndex: number) => void;
+  /**
+   * Saves the session as a workout (start → now) and clears it. With `updateRoutine`, today's sets become the
+   * routine's plan (skipped exercises keep theirs, removed ones leave it, added ones join it).
+   */
   finish: (opts?: { updateRoutine?: boolean }) => Promise<string | null>;
   /** Drops the session and its check-in. */
   discard: () => Promise<void>;
@@ -77,17 +88,26 @@ type SessionActions = {
 
 const Context = createContext<(SessionState & SessionActions) | null>(null);
 
-/** Sessions saved by an older version stored sets as { weight, reps, at } only. */
+type OldExercise = { name: string; target?: RoutineExercise | null; plan?: PlanSet[]; sets: (Partial<PlanSet> & { at: string })[] };
+
+/** Sessions saved by older versions had a target ("3 × 10") instead of planned sets. */
 function upgrade(saved: ActiveSession): ActiveSession {
   return {
     ...saved,
-    exercises: saved.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => ({ ...emptySet(), ...s })) })),
+    exercises: (saved.exercises as unknown as OldExercise[]).map((e) => {
+      const sets = e.sets.map((x) => ({ ...emptySet(), ...x }));
+      let plan = e.plan ?? (e.target ? planOf({ ...e.target, name: e.name }, baseKindOf(e.name)) : sets.map(({ at: _, ...x }) => x));
+      if (plan.length < sets.length) plan = [...plan, ...sets.slice(plan.length).map(({ at: _, ...x }) => x)];
+      return { ...(e as unknown as LiveExercise), plan, sets };
+    }),
   };
 }
 
+const stripAt = ({ at: _, ...s }: LiveSet): PlanSet => s;
+
 export function SessionProvider({ children }: PropsWithChildren) {
   const gym = useGym();
-  const { saveWorkout } = useWorkouts();
+  const { workouts, saveWorkout } = useWorkouts();
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [customKinds, setCustomKinds] = useState<Map<string, ExerciseKind>>(new Map());
   const [active, setActive] = useState<ActiveSession | null>(null);
@@ -122,6 +142,21 @@ export function SessionProvider({ children }: PropsWithChildren) {
   }, []);
 
   const kindOf = useCallback((name: string) => baseKindOf(name, customKinds), [customKinds]);
+
+  /** Fills planned sets that have no weight with what you lifted last time on the same set. */
+  const withHistory = useCallback(
+    (plan: PlanSet[], name: string) => {
+      const last = exerciseHistory(workouts, name).last;
+      if (!last.length) return plan;
+      return plan.map((p, i) => {
+        const prev = last[i] ?? last.at(-1)!;
+        const kind = baseKindOf(name, customKinds);
+        if (kind === 'cardio' || kind === 'timed' || p.weight != null) return p;
+        return { ...p, weight: prev.weight ?? null, reps: p.reps ?? prev.reps };
+      });
+    },
+    [customKinds, workouts]
+  );
 
   const actions = useMemo<SessionActions>(() => {
     const saveRoutine = async (draft: RoutineDraft, id?: string) => {
@@ -160,7 +195,13 @@ export function SessionProvider({ children }: PropsWithChildren) {
           name: routine?.name ?? null,
           emoji: routine?.emoji ?? '🏋️',
           visitId: data?.id ?? null,
-          exercises: (routine?.exercises ?? []).map(({ name, ...target }) => ({ name, target, sets: [] })),
+          exercises: (routine?.exercises ?? []).map((e) => ({
+            name: e.name,
+            plan: withHistory(planOf(e, kindOf(e.name)), e.name),
+            sets: [],
+            note: e.note,
+            optional: e.optional,
+          })),
           current: 0,
           note: '',
         });
@@ -169,12 +210,29 @@ export function SessionProvider({ children }: PropsWithChildren) {
       update,
       logSet: (i, set) =>
         update((s) => {
-          s.exercises[i]?.sets.push({ ...set, at: new Date().toISOString() });
+          const e = s.exercises[i];
+          if (!e) return s;
+          e.sets.push({ ...set, at: new Date().toISOString() });
+          if (e.plan.length < e.sets.length) e.plan.push({ ...set });
+          e.skipped = false;
+          return s;
+        }),
+      editSet: (i, si, set) =>
+        update((s) => {
+          const x = s.exercises[i]?.sets[si];
+          if (x) s.exercises[i].sets[si] = { ...set, at: x.at };
           return s;
         }),
       removeSet: (i, si) =>
         update((s) => {
           s.exercises[i]?.sets.splice(si, 1);
+          s.exercises[i]?.plan.splice(si, 1);
+          return s;
+        }),
+      setPlan: (i, plan) =>
+        update((s) => {
+          const e = s.exercises[i];
+          if (e) e.plan = [...e.plan.slice(0, e.sets.length), ...plan.slice(e.sets.length)];
           return s;
         }),
       addExercise: (name) =>
@@ -183,8 +241,17 @@ export function SessionProvider({ children }: PropsWithChildren) {
           if (!n) return s;
           const at = s.exercises.findIndex((e) => e.name.toLowerCase() === n.toLowerCase());
           if (at >= 0) return { ...s, current: at };
-          s.exercises.push({ name: n, target: null, sets: [] });
+          const last = exerciseHistory(workouts, n).last;
+          s.exercises.push({ name: n, plan: defaultPlan(kindOf(n), n, last), sets: [] });
           return { ...s, current: s.exercises.length - 1 };
+        }),
+      skipExercise: (i) =>
+        update((s) => {
+          const e = s.exercises[i];
+          if (!e) return s;
+          e.skipped = true;
+          const next = s.exercises.findIndex((x, j) => j > i && !x.skipped && x.sets.length < x.plan.length);
+          return { ...s, current: next >= 0 ? next : i };
         }),
       finish: async (opts) => {
         if (!active) return null;
@@ -198,15 +265,19 @@ export function SessionProvider({ children }: PropsWithChildren) {
           note: active.note,
           routineId: routine?.id ?? null,
           origin,
-          exercises: done.map((e) => ({ name: e.name, sets: e.sets })),
+          exercises: done.map((e) => ({ name: e.name, sets: e.sets.map((x) => cleanSet(x, kindOf(e.name))) })),
         });
         if (err) return err;
-        if (opts?.updateRoutine && routine && origin === 'modified') {
+        if (opts?.updateRoutine && routine) {
           await saveRoutine(
             {
               name: routine.name,
               emoji: routine.emoji,
-              exercises: done.map((e) => ({ name: e.name, ...(e.target ?? targetFromSets(kindOf(e.name), e.sets)) })),
+              exercises: active.exercises.map((e) => {
+                const old = routine.exercises.find((x) => x.name.toLowerCase() === e.name.toLowerCase());
+                const plan = e.sets.length ? e.sets.map((x) => stripAt(cleanSet(x, kindOf(e.name)))) : old ? planOf(old, kindOf(e.name)) : e.plan;
+                return { name: e.name, plan: plan.map((p) => ({ ...p, distance: null })), note: e.note ?? old?.note, optional: e.optional ?? old?.optional };
+              }),
             },
             routine.id
           );
@@ -219,7 +290,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
         setActive(null);
       },
     };
-  }, [active, gym, kindOf, refresh, routines, saveWorkout, update]);
+  }, [active, gym, kindOf, refresh, routines, saveWorkout, update, withHistory, workouts]);
 
   return <Context value={{ routines, active, ready, customKinds, ...actions }}>{children}</Context>;
 }
