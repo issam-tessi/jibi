@@ -12,7 +12,7 @@ import { PRAYERS, cityById, prayerTimes } from '@/lib/prayer-times';
 import { useCigarettes } from '@/providers/cigarette-provider';
 import { useFinance } from '@/providers/finance-provider';
 import { useGym } from '@/providers/gym-provider';
-import { useMoneyFormat, usePrivacy } from '@/providers/privacy-provider';
+import { useMoneyFormat } from '@/providers/privacy-provider';
 import { usePlan } from '@/providers/plan-provider';
 import { usePreferences } from '@/providers/preferences-provider';
 import { usePrayers } from '@/providers/prayer-provider';
@@ -138,14 +138,12 @@ function PayBlock() {
   const theme = useTheme();
   const { balances, activity } = useFinance();
   const { plan } = usePlan();
-  const fmt = useMoneyFormat(balances.currency);
   const fmtSpent = useMoneyFormat(balances.currency, { spending: true });
   const day = today();
+  // Today's spending and today's budget always show, even while balances are hidden.
   // Payments are stored as negative amounts.
   const spent = activity.filter((e) => e.kind === 'expense' && e.occurred_on === day).reduce((s, e) => s - e.amount_cents, 0);
   const left = plan ? plan.todayBudget - plan.spentToday : null;
-  const { enabled, locked } = usePrivacy();
-  const hidden = enabled && locked;
 
   return (
     <View style={[styles.row, styles.tall]}>
@@ -155,10 +153,10 @@ function PayBlock() {
         title="Pay for something"
         value={fmtSpent(spent)}
         detail={
-          plan && !hidden
+          plan
             ? left! >= 0
-              ? `spent today · ${fmt(left!)} left of ${fmt(plan.todayBudget)}`
-              : `spent today · ${fmt(-left!)} over ${fmt(plan.todayBudget)}`
+              ? `spent today · ${fmtSpent(left!)} left of ${fmtSpent(plan.todayBudget)}`
+              : `spent today · ${fmtSpent(-left!)} over ${fmtSpent(plan.todayBudget)}`
             : 'spent today'
         }
         onPress={() => openSheet({ pathname: '/entry', params: { type: 'expense' } })}>
