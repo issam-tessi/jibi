@@ -12,13 +12,13 @@ import { PRAYERS, cityById, prayerTimes } from '@/lib/prayer-times';
 import { useCigarettes } from '@/providers/cigarette-provider';
 import { useFinance } from '@/providers/finance-provider';
 import { useGym } from '@/providers/gym-provider';
+import { useMoneyFormat, usePrivacy } from '@/providers/privacy-provider';
 import { usePlan } from '@/providers/plan-provider';
 import { usePreferences } from '@/providers/preferences-provider';
 import { usePrayers } from '@/providers/prayer-provider';
 import { useSession } from '@/providers/session-provider';
 import { useNow } from '@/hooks/use-now';
 import { formatDuration } from '@/lib/workouts';
-import { useMoneyFormat } from '@/providers/privacy-provider';
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
@@ -144,6 +144,8 @@ function PayBlock() {
   // Payments are stored as negative amounts.
   const spent = activity.filter((e) => e.kind === 'expense' && e.occurred_on === day).reduce((s, e) => s - e.amount_cents, 0);
   const left = plan ? plan.todayBudget - plan.spentToday : null;
+  const { enabled, locked } = usePrivacy();
+  const hidden = enabled && locked;
 
   return (
     <View style={[styles.row, styles.tall]}>
@@ -153,7 +155,7 @@ function PayBlock() {
         title="Pay for something"
         value={fmtSpent(spent)}
         detail={
-          plan
+          plan && !hidden
             ? left! >= 0
               ? `spent today · ${fmt(left!)} left of ${fmt(plan.todayBudget)}`
               : `spent today · ${fmt(-left!)} over ${fmt(plan.todayBudget)}`
