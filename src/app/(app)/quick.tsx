@@ -136,9 +136,14 @@ function Block({
 /** Pay for something (the big one), with money coming in fused into the same block. */
 function PayBlock() {
   const theme = useTheme();
-  const { balances } = useFinance();
+  const { balances, activity } = useFinance();
   const { plan } = usePlan();
   const fmt = useMoneyFormat(balances.currency);
+  const fmtSpent = useMoneyFormat(balances.currency, { spending: true });
+  const day = today();
+  // Payments are stored as negative amounts.
+  const spent = activity.filter((e) => e.kind === 'expense' && e.occurred_on === day).reduce((s, e) => s - e.amount_cents, 0);
+  const left = plan ? plan.todayBudget - plan.spentToday : null;
 
   return (
     <View style={[styles.row, styles.tall]}>
@@ -146,8 +151,14 @@ function PayBlock() {
         color={theme.expense}
         emoji="💸"
         title="Pay for something"
-        value={plan ? fmt(plan.perDay) : '—'}
-        detail="you can spend per day"
+        value={fmtSpent(spent)}
+        detail={
+          plan
+            ? left! >= 0
+              ? `spent today · ${fmt(left!)} left of ${fmt(plan.todayBudget)}`
+              : `spent today · ${fmt(-left!)} over ${fmt(plan.todayBudget)}`
+            : 'spent today'
+        }
         onPress={() => openSheet({ pathname: '/entry', params: { type: 'expense' } })}>
         <Pressable
           onPress={() => openSheet({ pathname: '/entry', params: { type: 'income' } })}

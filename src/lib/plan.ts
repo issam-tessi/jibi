@@ -44,6 +44,10 @@ export type MonthPlan = {
   freeToSpend: number;
   /** Free to spend spread over the days left (0 when there's nothing left). */
   perDay: number;
+  /** Day-to-day spending today, bills excluded. */
+  spentToday: number;
+  /** Today's share as it was this morning: what's spent today doesn't shrink it. */
+  todayBudget: number;
   /** Day-to-day spending this month, bills excluded. */
   spent: number;
   dailyAverage: number;
@@ -97,6 +101,8 @@ export function buildMonthPlan({
   const everyday = payments.filter((p) => p.kind === 'expense' && !p.billId);
   const spent = everyday.reduce((s, p) => s - p.amount, 0);
   const dailyAverage = spent / day;
+  const spentToday = everyday.filter((p) => p.day === todayIso).reduce((s, p) => s - p.amount, 0);
+  const todayBudget = Math.max(0, Math.floor((freeToSpend + spentToday) / daysLeft));
   const expectedSpending = Math.round(dailyAverage * (days - day));
   const projectedEnd = freeToSpend - expectedSpending;
 
@@ -135,6 +141,8 @@ export function buildMonthPlan({
     billsDue,
     freeToSpend,
     perDay,
+    spentToday,
+    todayBudget,
     spent,
     dailyAverage,
     expectedSpending,
