@@ -372,6 +372,29 @@ export const db = {
       await database.runAsync("UPDATE meta SET v = 0 WHERE k = 'replaying'");
     });
   },
+  /**
+   * Empties the open profile (every entry, bill, tracker log and the undo history) and puts back the starting
+   * pots and categories, in one transaction. The profile itself (password, settings) is untouched.
+   */
+  async resetProfileData() {
+    const database = active();
+    // Queued behind pending writes, like write(), but without opening an undo group.
+    const run = queue.then(() =>
+      database.withTransactionAsync(async () => {
+        await database.execAsync(`
+          UPDATE meta SET v = 1 WHERE k = 'replaying';
+          DELETE FROM workout_sets; DELETE FROM workouts; DELETE FROM prayer_logs; DELETE FROM gym_visits;
+          DELETE FROM cig_smokes; DELETE FROM cig_packs; DELETE FROM transactions; DELETE FROM bills;
+          DELETE FROM categories; DELETE FROM accounts; DELETE FROM history;
+          ${SEED}
+          UPDATE meta SET v = 0 WHERE k = 'group';
+          UPDATE meta SET v = 0 WHERE k = 'replaying';
+        `);
+      })
+    );
+    queue = run.catch(() => {});
+    await run;
+  },
   /** Number of rows in a table (for checks like "does this profile already hold data?"). */
   async count(table: string) {
     const row = await active().getFirstAsync<{ n: number }>(`SELECT count(*) AS n FROM ${ident(table)}`);

@@ -52,3 +52,6 @@ export function formatMinutes(min: number) {
   const m = min % 60;
   return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
 }
+
+/** Where an older version kept an unfinished past-session form (cleared by Reset my data). */
+export const WORKOUT_DRAFT_KEY = 'jibi.workout.draft';
