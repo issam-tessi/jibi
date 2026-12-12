@@ -96,6 +96,7 @@ export default function SmokeScreen() {
             No {name} left. Buy a pack first so the count stays right.
           </ThemedText>
           <Button title="🛒 Buy a pack" onPress={buyPack} />
+          <PastLink />
         </>
       )}
 
@@ -116,6 +117,7 @@ export default function SmokeScreen() {
             </ThemedText>
           )}
           <Button title="🔥 Light it up" onPress={light} />
+          <PastLink />
         </>
       )}
 
@@ -140,7 +142,19 @@ export default function SmokeScreen() {
   );
 }
 
+function PastLink() {
+  const theme = useTheme();
+  return (
+    <Pressable onPress={() => router.push('/smokes-day')} hitSlop={8} accessibilityRole="link" style={styles.past}>
+      <ThemedText type="smallBold" style={{ color: theme.accent }}>
+        📅 Forgot to log? Log past days (e.g. 10 yesterday) ›
+      </ThemedText>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  past: { alignItems: 'center', paddingVertical: Spacing.one },
   brands: { gap: Spacing.two },
   brand: { alignItems: 'center', gap: Spacing.one, padding: Spacing.two, borderRadius: Radius.medium, borderWidth: 2 },
   center: { textAlign: 'center' },

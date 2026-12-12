@@ -146,7 +146,16 @@ function Stats({ smokes, packs, fmt }: { smokes: CigSmoke[]; packs: CigPack[]; f
 
   return (
     <>
-      <SectionTitle title="Stats" />
+      <SectionTitle
+        title="Stats"
+        right={
+          <Pressable onPress={() => router.push('/smokes-day')} hitSlop={8} accessibilityRole="link">
+            <ThemedText type="smallBold" style={{ color: theme.accent }}>
+              📅 Log past days
+            </ThemedText>
+          </Pressable>
+        }
+      />
       <View style={styles.tiles}>
         <StatTile value={String(perDay.get(todayIso) ?? 0)} label="today" />
         <StatTile value={avg.toFixed(1)} label="a day (7d avg)" />
