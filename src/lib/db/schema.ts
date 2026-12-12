@@ -285,7 +285,25 @@ const V6 = `
   ALTER TABLE custom_exercises_v6 RENAME TO custom_exercises;
 `;
 
-export const MIGRATIONS = [V1, V2, V3, V4, V5, V6];
+// V7: a smoke can come from a specific pack, or not from your stash at all (bummed, bought single); only
+// stash smokes count against the stock. Two small views give each pack's use for "what's left per pack".
+const V7 = `
+  ALTER TABLE cig_smokes ADD COLUMN pack_id TEXT REFERENCES cig_packs (id) ON DELETE SET NULL;
+  ALTER TABLE cig_smokes ADD COLUMN from_stash INTEGER NOT NULL DEFAULT 1 CHECK (from_stash IN (0, 1));
+
+  DROP VIEW cig_stock;
+  CREATE VIEW cig_stock AS
+    SELECT brand, sum(bought) AS bought, sum(smoked) AS smoked, sum(bought) - sum(smoked) AS left_count
+    FROM (SELECT brand, cigarettes AS bought, 0 AS smoked FROM cig_packs
+          UNION ALL SELECT brand, 0, 1 FROM cig_smokes WHERE from_stash = 1)
+    GROUP BY brand;
+  CREATE VIEW cig_pack_use AS
+    SELECT pack_id, count(*) AS smoked FROM cig_smokes WHERE pack_id IS NOT NULL AND from_stash = 1 GROUP BY pack_id;
+  CREATE VIEW cig_loose_use AS
+    SELECT brand, count(*) AS smoked FROM cig_smokes WHERE pack_id IS NULL AND from_stash = 1 GROUP BY brand;
+`;
+
+export const MIGRATIONS = [V1, V2, V3, V4, V5, V6, V7];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /** Starting point for a brand-new profile (same as the old Supabase sign-up trigger). */
@@ -298,4 +316,4 @@ export const SEED = `
 
 /** Columns stored as JSON text / 0-1 integers, converted when read. */
 export const JSON_COLUMNS: Record<string, string[]> = { history: ['old_row', 'new_row'], routines: ['exercises'] };
-export const BOOLEAN_COLUMNS: Record<string, string[]> = { history: ['undone'], bills: ['active'] };
+export const BOOLEAN_COLUMNS: Record<string, string[]> = { history: ['undone'], bills: ['active'], cig_smokes: ['from_stash'] };

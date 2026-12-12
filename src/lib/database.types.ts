@@ -166,6 +166,10 @@ export type Database = {
           brand: string;
           note: string | null;
           smoked_at: string;
+          /** The pack it came out of (null: the oldest pack of the brand, or not from the stash). */
+          pack_id: string | null;
+          /** False for cigarettes that weren't yours (bummed, bought single): they don't touch the stock. */
+          from_stash: boolean;
         };
         Insert: {
           id?: string;
@@ -173,6 +177,8 @@ export type Database = {
           brand: string;
           note?: string | null;
           smoked_at?: string;
+          pack_id?: string | null;
+          from_stash?: boolean;
         };
         Update: Partial<Database['public']['Tables']['cig_smokes']['Insert']>;
         Relationships: [];
@@ -337,6 +343,14 @@ export type Database = {
     Views: {
       cig_stock: {
         Row: { brand: string; bought: number; smoked: number; left_count: number };
+        Relationships: [];
+      };
+      cig_pack_use: {
+        Row: { pack_id: string; smoked: number };
+        Relationships: [];
+      };
+      cig_loose_use: {
+        Row: { brand: string; smoked: number };
         Relationships: [];
       };
       account_balances: {

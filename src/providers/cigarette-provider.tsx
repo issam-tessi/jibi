@@ -11,10 +11,37 @@ export type CigSmoke = Tables<'cig_smokes'>;
 /** How many days of individual smokes are loaded for stats. */
 export const SMOKE_WINDOW_DAYS = 30;
 
+/**
+ * Where smoked cigarettes came from: a given pack, the stash without saying which pack (they come out of the
+ * oldest pack of that brand), or not from the stash at all (bummed, bought single).
+ */
+export type SmokeSource = { kind: 'pack'; packId: string; brand: string } | { kind: 'loose'; brand: string } | { kind: 'other'; brand: string };
+export const sourceOf = (s: CigSmoke): SmokeSource =>
+  !s.from_stash ? { kind: 'other', brand: s.brand } : s.pack_id ? { kind: 'pack', packId: s.pack_id, brand: s.brand } : { kind: 'loose', brand: s.brand };
+export const sourceKey = (src: SmokeSource) => (src.kind === 'pack' ? `p:${src.packId}` : `${src.kind === 'loose' ? 'b' : 'x'}:${src.brand}`);
+
+/** A pack (one purchase, maybe several packs) and what's still in it. */
+export type PackLeft = { pack: CigPack; used: number; left: number };
+
+/** Each pack's cigarettes left: smokes tied to a pack come out of it, the others out of the oldest pack first. */
+function packsLeft(packs: CigPack[], packUse: Map<string, number>, looseUse: Map<string, number>): PackLeft[] {
+  const oldestFirst = [...packs].sort((a, b) => a.bought_on.localeCompare(b.bought_on) || a.created_at.localeCompare(b.created_at));
+  const loose = new Map(looseUse);
+  return oldestFirst.map((pack) => {
+    let used = Math.min(pack.cigarettes, packUse.get(pack.id) ?? 0);
+    const fromLoose = Math.min(pack.cigarettes - used, loose.get(pack.brand) ?? 0);
+    loose.set(pack.brand, (loose.get(pack.brand) ?? 0) - fromLoose);
+    used += fromLoose;
+    return { pack, used, left: pack.cigarettes - used };
+  });
+}
+
 type CigaretteState = {
   /** Cigarettes left, per brand id. */
   stock: Record<string, number>;
   packs: CigPack[];
+  /** Every pack with what's left in it, oldest first. */
+  packLeft: PackLeft[];
   /** Smokes in the last SMOKE_WINDOW_DAYS, newest first. */
   smokes: CigSmoke[];
   loading: boolean;
@@ -26,10 +53,14 @@ type CigaretteActions = {
   smoke: (brand: string, note: string) => Promise<string | null>;
   deleteSmoke: (id: string) => Promise<string | null>;
   /**
-   * Sets how many you smoked on a past day ("yesterday I smoked 10"): adds the missing ones, spread over the
-   * day, or removes the latest ones if there were fewer.
+   * Sets how many you smoked on a day from one source ("yesterday, 19 from that Marlboro pack"): adds the
+   * missing ones spread over the day, or removes extras (the ones logged later first).
    */
-  setDayCount: (day: string, count: number, brand: string) => Promise<string | null>;
+  setDayCount: (day: string, source: SmokeSource, count: number) => Promise<string | null>;
+  /** Adds packs you already have to the stash, without a payment. */
+  addPacks: (brand: string, packs: number, perPack: number, day: string) => Promise<string | null>;
+  /** "I have N left in this pack": the missing ones are logged as smoked from it on `day`. */
+  countLeft: (packId: string, left: number, day: string) => Promise<string | null>;
 };
 
 /** When smokes logged after the fact are placed: spread evenly from 09:00 to 23:30 (or until now, today). */
@@ -46,18 +77,25 @@ const Context = createContext<(CigaretteState & CigaretteActions) | null>(null);
 
 export function CigaretteProvider({ children }: PropsWithChildren) {
   const { activity } = useFinance();
-  const [state, setState] = useState<CigaretteState>({ stock: {}, packs: [], smokes: [], loading: true, error: null });
+  const [state, setState] = useState<CigaretteState>({ stock: {}, packs: [], packLeft: [], smokes: [], loading: true, error: null });
 
   const refresh = useCallback(async () => {
     const since = new Date(`${addDays(today(), -SMOKE_WINDOW_DAYS)}T00:00:00`).toISOString();
-    const [stock, packs, smokes] = await Promise.all([
+    const [stock, packs, smokes, packUse, looseUse] = await Promise.all([
       db.from('cig_stock').select('*'),
       db.from('cig_packs').select('*').order('bought_on', { ascending: false }).order('created_at', { ascending: false }).limit(1000),
       db.from('cig_smokes').select('*').gte('smoked_at', since).order('smoked_at', { ascending: false }).limit(1000),
+      db.from('cig_pack_use').select('*'),
+      db.from('cig_loose_use').select('*'),
     ]);
     setState({
       stock: Object.fromEntries((stock.data ?? []).map((s) => [s.brand, s.left_count])),
       packs: packs.data ?? [],
+      packLeft: packsLeft(
+        packs.data ?? [],
+        new Map((packUse.data ?? []).map((u) => [u.pack_id, u.smoked])),
+        new Map((looseUse.data ?? []).map((u) => [u.brand, u.smoked]))
+      ),
       smokes: smokes.data ?? [],
       loading: false,
       error: (stock.error ?? packs.error ?? smokes.error)?.message ?? null,
@@ -80,11 +118,22 @@ export function CigaretteProvider({ children }: PropsWithChildren) {
       refresh,
       smoke: (brand, note) => run(db.from('cig_smokes').insert({ brand, note: note.trim() || null })),
       deleteSmoke: (id) => run(db.from('cig_smokes').delete().eq('id', id)),
-      setDayCount: async (day, count, brand) => {
-        const onDay = state.smokes.filter((x) => toISODate(new Date(x.smoked_at)) === day);
+      setDayCount: async (day, source, count) => {
+        const key = sourceKey(source);
+        const onDay = state.smokes.filter((x) => toISODate(new Date(x.smoked_at)) === day && sourceKey(sourceOf(x)) === key);
         const diff = count - onDay.length;
         if (diff > 0)
-          return run(db.from('cig_smokes').insert(spread(day, diff).map((smoked_at) => ({ brand, smoked_at, note: 'Logged later' }))));
+          return run(
+            db.from('cig_smokes').insert(
+              spread(day, diff).map((smoked_at) => ({
+                brand: source.brand,
+                smoked_at,
+                note: 'Logged later',
+                pack_id: source.kind === 'pack' ? source.packId : null,
+                from_stash: source.kind !== 'other',
+              }))
+            )
+          );
         if (diff < 0) {
           // Remove the ones logged later first, then the latest.
           const drop = [...onDay]
@@ -98,8 +147,21 @@ export function CigaretteProvider({ children }: PropsWithChildren) {
         }
         return null;
       },
+      addPacks: (brand, packs, perPack, day) =>
+        run(db.from('cig_packs').insert({ brand, packs, cigarettes: packs * perPack, bought_on: day, transaction_id: null })),
+      countLeft: async (packId, left, day) => {
+        const p = state.packLeft.find((x) => x.pack.id === packId);
+        if (!p) return 'That pack no longer exists.';
+        const missing = p.left - left;
+        if (missing <= 0) return missing === 0 ? null : 'That’s more than the pack had — log another pack instead.';
+        return run(
+          db.from('cig_smokes').insert(
+            spread(day, missing).map((smoked_at) => ({ brand: p.pack.brand, smoked_at, note: 'Logged later', pack_id: packId, from_stash: true }))
+          )
+        );
+      },
     };
-  }, [refresh, state.smokes]);
+  }, [refresh, state.smokes, state.packLeft]);
 
   return <Context value={{ ...state, ...actions }}>{children}</Context>;
 }
