@@ -209,6 +209,8 @@ export type Database = {
           transaction_id: string | null;
           paid_for: string | null;
           created_at: string;
+          /** What they were buying, when you helped them pay for something. */
+          category_id: string | null;
         };
         Insert: {
           id?: string;
@@ -222,6 +224,7 @@ export type Database = {
           transaction_id?: string | null;
           paid_for?: string | null;
           created_at?: string;
+          category_id?: string | null;
         };
         Update: Partial<Database['public']['Tables']['person_items']['Insert']>;
         Relationships: [];

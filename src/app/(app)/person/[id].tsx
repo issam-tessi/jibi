@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { CategoryPicker } from '@/components/category-picker';
 import { DateStepper } from '@/components/entry-form';
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
@@ -15,7 +16,7 @@ import { amountPlaceholder, formatMoney, parseAmount, toAmountInput } from '@/li
 import { PEOPLE_EMOJIS, standing } from '@/lib/people';
 import { potIcon, potLabel } from '@/lib/pots';
 import { useCigarettes } from '@/providers/cigarette-provider';
-import { useFinance, type Pot } from '@/providers/finance-provider';
+import { displayCategory, useFinance, type Pot } from '@/providers/finance-provider';
 import { usePeople, type Person, type PersonItem } from '@/providers/people-provider';
 import { useMoneyFormat } from '@/providers/privacy-provider';
 
@@ -92,7 +93,7 @@ function Header({ person, onSettle }: { person: Person; onSettle: (p: Preset) =>
 
 function RecordForm({ person, preset }: { person: Person; preset: Preset }) {
   const theme = useTheme();
-  const { balances } = useFinance();
+  const { balances, categories } = useFinance();
   const { stock } = useCigarettes();
   const { record } = usePeople();
   const currency = balances.currency;
@@ -106,6 +107,9 @@ function RecordForm({ person, preset }: { person: Person; preset: Preset }) {
   const inStock = Object.entries(stock).filter(([, n]) => n > 0).map(([b]) => b);
   const [brand, setBrand] = useState<string | null>(inStock[0] ?? null);
   const [toStash, setToStash] = useState(true);
+  // "They were paying for something and you helped them finish": what they were buying.
+  const [helping, setHelping] = useState(false);
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [date, setDate] = useState(today());
   const [busy, setBusy] = useState(false);
@@ -116,21 +120,29 @@ function RecordForm({ person, preset }: { person: Person; preset: Preset }) {
   const name = person.name;
   const money = (v: number) => formatMoney(v, currency);
   const cigs = (n: number) => `${n} cigarette${n > 1 ? 's' : ''}`;
+  const helpingNow = kind === 'money' && direction === 'gave' && helping;
+  const category = helpingNow ? displayCategory(categories, categoryId) : null;
+  const what = category ? `${category.icon} ${category.name}` : 'something';
 
   const title =
     kind === 'money'
       ? direction === 'gave'
-        ? gift
-          ? `Give ${name} ${money(minor)}`
-          : `Lend ${name} ${money(minor)}`
+        ? helpingNow
+          ? `${gift ? 'Treat' : 'Help'} ${name} · ${money(minor)}${category ? ` for ${category.name}` : ''}`
+          : gift
+            ? `Give ${name} ${money(minor)}`
+            : `Lend ${name} ${money(minor)}`
         : gift
           ? `${name} gave me ${money(minor)}`
           : `${name} lent me ${money(minor)}`
       : direction === 'gave'
         ? `Give ${name} ${cigs(count)}`
         : `${name} gave me ${cigs(count)}`;
-  const explain =
-    kind === 'money'
+  const explain = helpingNow
+    ? gift
+      ? `You paid part of ${name}’s ${what} as a gift: not owed back, counted as your spending${category ? ` in ${category.name}` : ''}.`
+      : `${name} was paying for ${what} and you put in the rest. They owe it back; not counted as your spending.`
+    : kind === 'money'
       ? gift
         ? direction === 'gave'
           ? 'A gift: not owed back, counted as spending.'
@@ -147,6 +159,7 @@ function RecordForm({ person, preset }: { person: Person; preset: Preset }) {
   async function save() {
     setMessage(null);
     if (kind === 'money' && !minor) return setMessage(`Enter an amount, e.g. ${amountPlaceholder(currency).replace('0,', '5,')}`);
+    if (helpingNow && !categoryId) return setMessage(`Pick what ${name} was buying.`);
     if (kind === 'cigarettes' && direction === 'gave') {
       if (!brand) return setMessage('Pick which cigarettes you gave.');
       if (count > left) return setMessage(`You only have ${left} ${brandById(brand).name} left.`);
@@ -162,6 +175,7 @@ function RecordForm({ person, preset }: { person: Person; preset: Preset }) {
       pot: kind === 'money' && where !== 'none' ? where : null,
       brand: kind === 'cigarettes' ? brand : null,
       toStash: direction === 'got' && toStash,
+      categoryId: helpingNow ? categoryId : null,
       note,
       date,
     });
@@ -171,6 +185,8 @@ function RecordForm({ person, preset }: { person: Person; preset: Preset }) {
     setNote('');
     setCount(1);
     setGift(false);
+    setHelping(false);
+    setCategoryId(null);
     setMessage(`✓ ${title}`);
   }
 
@@ -214,6 +230,20 @@ function RecordForm({ person, preset }: { person: Person; preset: Preset }) {
             />
             <ThemedText themeColor="textSecondary">DT</ThemedText>
           </View>
+          {direction === 'gave' && (
+            <>
+              <View style={styles.chips}>
+                <Chip label="💸 Just lending" selected={!helping} onPress={() => setHelping(false)} />
+                <Chip label="🛒 Helping them pay for something" selected={helping} onPress={() => setHelping(true)} />
+              </View>
+              {helping && (
+                <>
+                  <ThemedText type="smallBold">What were they buying?</ThemedText>
+                  <CategoryPicker categories={categories} value={categoryId} onChange={setCategoryId} />
+                </>
+              )}
+            </>
+          )}
           <ThemedText type="smallBold">{direction === 'gave' ? 'Paid from' : 'Put in'}</ThemedText>
           <View style={styles.chips}>
             {(['cash', 'card'] as const).map((p) => (
@@ -277,7 +307,7 @@ function RecordForm({ person, preset }: { person: Person; preset: Preset }) {
         <Chip label="🎁 It’s a gift (not owed)" selected={gift} onPress={() => setGift(!gift)} />
       </View>
       <DateStepper value={date} onChange={setDate} />
-      <Input placeholder="What for? (optional)" value={note} onChangeText={setNote} maxLength={280} />
+      <Input placeholder={helpingNow ? 'What did they buy? (optional)' : 'What for? (optional)'} value={note} onChangeText={setNote} maxLength={280} />
       <ThemedText type="small" themeColor="textSecondary">
         {explain}
       </ThemedText>
@@ -321,7 +351,7 @@ function Stepper({ value, onChange, max }: { value: number; onChange: (n: number
 
 function History({ items }: { items: PersonItem[] }) {
   const theme = useTheme();
-  const { balances } = useFinance();
+  const { balances, categories } = useFinance();
   const { deleteItem } = usePeople();
   const fmt = useMoneyFormat(balances.currency, { spending: true });
   if (!items.length) return null;
@@ -338,12 +368,13 @@ function History({ items }: { items: PersonItem[] }) {
         const gave = i.amount > 0;
         const what = i.kind === 'money' ? fmt(Math.abs(i.amount)) : `${Math.abs(i.amount)} 🚬${i.brand ? ` ${brandById(i.brand).name}` : ''}`;
         const label = `${i.gift ? '🎁 ' : ''}${gave ? 'You gave' : 'They gave you'} ${what}`;
-        const sub = [formatDay(i.occurred_on), i.paid_for && 'toward a payment', i.note]
+        const cat = displayCategory(categories, i.category_id);
+        const sub = [formatDay(i.occurred_on), i.paid_for && 'toward a payment', cat && `helped pay for ${cat.name}`, i.note]
           .filter(Boolean)
           .join(' · ');
         return (
           <Pressable key={i.id} onLongPress={() => remove(i, label)} onPress={() => remove(i, label)} style={styles.item} accessibilityRole="button">
-            <ThemedText style={styles.itemIcon}>{i.kind === 'money' ? (gave ? '📤' : '📥') : '🚬'}</ThemedText>
+            <ThemedText style={styles.itemIcon}>{cat ? cat.icon : i.kind === 'money' ? (gave ? '📤' : '📥') : '🚬'}</ThemedText>
             <View style={styles.flex}>
               <ThemedText type="smallBold" numberOfLines={1}>
                 {label}

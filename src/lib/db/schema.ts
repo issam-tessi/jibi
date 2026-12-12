@@ -393,7 +393,31 @@ const V9 = `
   END;
 `;
 
-export const MIGRATIONS = [V1, V2, V3, V4, V5, V6, V7, V8, V9];
+// V10: money you gave someone can say what they were buying (a category), e.g. helping them finish paying.
+const V10 = `
+  ALTER TABLE person_items ADD COLUMN category_id TEXT REFERENCES categories (id) ON DELETE SET NULL;
+  ALTER TABLE person_items_trash ADD COLUMN category_id TEXT;
+
+  DROP TRIGGER person_items_keep;
+  DROP TRIGGER person_items_restore;
+  CREATE TRIGGER person_items_keep AFTER DELETE ON person_items WHEN OLD.transaction_id IS NOT NULL BEGIN
+    DELETE FROM person_items_trash WHERE id = OLD.id;
+    INSERT INTO person_items_trash (id, person_id, kind, amount, gift, brand, note, occurred_on, transaction_id, paid_for, created_at, category_id)
+      VALUES (OLD.id, OLD.person_id, OLD.kind, OLD.amount, OLD.gift, OLD.brand, OLD.note, OLD.occurred_on,
+        OLD.transaction_id, OLD.paid_for, OLD.created_at, OLD.category_id);
+  END;
+  CREATE TRIGGER person_items_restore AFTER INSERT ON transactions BEGIN
+    INSERT OR IGNORE INTO person_items (id, person_id, kind, amount, gift, brand, note, occurred_on, transaction_id, paid_for, created_at, category_id)
+      SELECT t.id, t.person_id, t.kind, t.amount, t.gift, t.brand, t.note, t.occurred_on, t.transaction_id,
+        CASE WHEN EXISTS (SELECT 1 FROM transactions x WHERE x.id = t.paid_for) THEN t.paid_for END, t.created_at,
+        CASE WHEN EXISTS (SELECT 1 FROM categories c WHERE c.id = t.category_id) THEN t.category_id END
+      FROM person_items_trash t
+      WHERE t.transaction_id = NEW.id AND EXISTS (SELECT 1 FROM people p WHERE p.id = t.person_id);
+    DELETE FROM person_items_trash WHERE transaction_id = NEW.id;
+  END;
+`;
+
+export const MIGRATIONS = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /** Starting point for a brand-new profile (same as the old Supabase sign-up trigger). */

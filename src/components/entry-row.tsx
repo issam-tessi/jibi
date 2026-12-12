@@ -19,7 +19,9 @@ export function useEntryPresentation() {
       const chip = entry.kind === 'income' && entry.note?.startsWith('Chipped in');
       return entry.kind === 'income'
         ? { icon: '🤝', title: chip ? `${name} chipped in` : `From ${name}`, where: `to ${potIcon(from)} ${potLabel(from)} · owed`, color: theme.savings }
-        : { icon: '🤝', title: `To ${name}`, where: `${potIcon(from)} ${potLabel(from)} · lent`, color: theme.savings };
+        : entry.category
+          ? { icon: entry.category.icon, title: `Helped ${name} · ${entry.category.name}`, where: `${potIcon(from)} ${potLabel(from)} · lent`, color: theme.savings }
+          : { icon: '🤝', title: `To ${name}`, where: `${potIcon(from)} ${potLabel(from)} · lent`, color: theme.savings };
     }
     if (entry.kind === 'income')
       return { icon: '➕', title: 'Money added', where: `to ${potIcon(from)} ${potLabel(from)}`, color: theme.income };

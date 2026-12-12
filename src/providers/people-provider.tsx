@@ -24,6 +24,8 @@ export type PersonRecord = {
   pot: Pot | null;
   brand: string | null;
   toStash: boolean;
+  /** Money you gave toward something they bought: what it was. */
+  categoryId?: string | null;
   note: string;
   date: string;
 };
@@ -114,6 +116,7 @@ export function PeopleProvider({ children }: PropsWithChildren) {
                 amount_cents: -sign * r.amount,
                 // A gift is real spending / income; a loan or repayment isn't.
                 person_id: r.gift ? null : r.personId,
+                category_id: r.direction === 'gave' ? (r.categoryId ?? null) : null,
                 note,
                 occurred_on: r.date,
               })
@@ -130,6 +133,7 @@ export function PeopleProvider({ children }: PropsWithChildren) {
             note,
             occurred_on: r.date,
             transaction_id: transactionId,
+            category_id: r.direction === 'gave' ? (r.categoryId ?? null) : null,
           });
           return after(error, !!transactionId);
         }
