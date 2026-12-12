@@ -14,6 +14,7 @@ import { useMoneyFormat } from '@/providers/privacy-provider';
 import { POTS, potIcon, potLabel, transferIcon, transferTitle } from '@/lib/pots';
 import { db } from '@/lib/db';
 import { rootCategoryId, topCategories, useFinance } from '@/providers/finance-provider';
+import { isIncome, isSpending } from '@/lib/people';
 
 type ViewRow = Database['public']['Views']['entries']['Row'];
 type Leg = { kind: ViewRow['kind']; amount_cents: number; occurred_on: string; account: { kind: AccountKind } | null };
@@ -122,7 +123,7 @@ export function MoneyFlows({ year, month, monthRows }: { year: number; month: nu
     // Top 5 categories by spend keep their own node; the rest fold into "Other".
     const spendByCat = new Map<string | null, number>();
     for (const r of monthRows)
-      if (r.kind === 'expense') {
+      if (isSpending(r)) {
         const root = rootCategoryId(categories, r.category_id);
         spendByCat.set(root, (spendByCat.get(root) ?? 0) + Math.abs(r.amount_cents));
       }
@@ -149,6 +150,7 @@ export function MoneyFlows({ year, month, monthRows }: { year: number; month: nu
     const sums = new Map<string, number>();
     const add = (from: string, to: string, v: number) => sums.set(`${from}|${to}`, (sums.get(`${from}|${to}`) ?? 0) + v);
     for (const r of monthRows) {
+      if (r.person_id) continue;
       const v = Math.abs(r.amount_cents);
       if (r.kind === 'income') add('in', r.account_kind, v);
       else if (r.kind === 'expense') add(r.account_kind, catKey(rootCategoryId(categories, r.category_id)), v);

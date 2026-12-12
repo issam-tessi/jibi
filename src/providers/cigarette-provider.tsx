@@ -42,7 +42,7 @@ type CigaretteState = {
   packs: CigPack[];
   /** Every pack with what's left in it, oldest first. */
   packLeft: PackLeft[];
-  /** Smokes in the last SMOKE_WINDOW_DAYS, newest first. */
+  /** Smokes in the last SMOKE_WINDOW_DAYS, newest first (cigarettes given away aren't smokes). */
   smokes: CigSmoke[];
   loading: boolean;
   error: string | null;
@@ -84,7 +84,7 @@ export function CigaretteProvider({ children }: PropsWithChildren) {
     const [stock, packs, smokes, packUse, looseUse] = await Promise.all([
       db.from('cig_stock').select('*'),
       db.from('cig_packs').select('*').order('bought_on', { ascending: false }).order('created_at', { ascending: false }).limit(1000),
-      db.from('cig_smokes').select('*').gte('smoked_at', since).order('smoked_at', { ascending: false }).limit(1000),
+      db.from('cig_smokes').select('*').is('given_item', null).gte('smoked_at', since).order('smoked_at', { ascending: false }).limit(1000),
       db.from('cig_pack_use').select('*'),
       db.from('cig_loose_use').select('*'),
     ]);

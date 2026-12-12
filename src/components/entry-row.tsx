@@ -14,6 +14,13 @@ export function useEntryPresentation() {
 
   return (entry: Entry) => {
     const from = entry.account_kind;
+    if (entry.person_id && entry.kind !== 'transfer') {
+      const name = entry.person_name ?? 'someone';
+      const chip = entry.kind === 'income' && entry.note?.startsWith('Chipped in');
+      return entry.kind === 'income'
+        ? { icon: '🤝', title: chip ? `${name} chipped in` : `From ${name}`, where: `to ${potIcon(from)} ${potLabel(from)} · owed`, color: theme.savings }
+        : { icon: '🤝', title: `To ${name}`, where: `${potIcon(from)} ${potLabel(from)} · lent`, color: theme.savings };
+    }
     if (entry.kind === 'income')
       return { icon: '➕', title: 'Money added', where: `to ${potIcon(from)} ${potLabel(from)}`, color: theme.income };
     if (entry.kind === 'transfer') {

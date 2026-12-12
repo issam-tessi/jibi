@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { CategoryPicker } from '@/components/category-picker';
+import { ChipInFields, type ChipIn } from '@/components/chip-in-fields';
 import { CigPurchaseFields, purchasedCigarettes, type CigPurchase } from '@/components/cig-purchase';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Input, Segmented } from '@/components/ui';
@@ -55,6 +56,7 @@ export function EntryForm({ initial, lockType, submitLabel, onSubmit, footer }: 
   const [toPot, setToPot] = useState(initial.toPot);
   const [note, setNote] = useState(initial.note);
   const [date, setDate] = useState(initial.date);
+  const [chipIns, setChipIns] = useState<ChipIn[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -87,12 +89,28 @@ export function EntryForm({ initial, lockType, submitLabel, onSubmit, footer }: 
     if (!lockType && type === 'transfer' && minor > balances[pot])
       return setError(locked ? 'Not enough money there.' : `You only have ${formatMoney(balances[pot], currency)} there.`);
 
+    const chips = type === 'expense' && !lockType ? chipIns.filter((c) => c.personId || c.amount.trim()) : [];
+    if (chips.some((c) => !c.personId)) return setError('Pick who chipped in.');
+    if (chips.some((c) => !parseAmount(c.amount, currency))) return setError('Enter how much they gave.');
+    const chipped = chips.reduce((s, c) => s + parseAmount(c.amount, currency)!, 0);
+    if (chipped >= minor) return setError('What they gave is more than the price — log it from their page instead.');
+
     setSaving(true);
     setError(null);
     const cigarettes = buyingCigs
       ? { brand: cigs.brand, packs: cigs.mode === 'loose' ? 1 : cigs.packs, cigarettes: purchasedCigarettes(cigs), place: cigs.place }
       : undefined;
-    const err = await onSubmit({ type, minor, categoryId, pot, toPot, note, date, cigarettes });
+    const err = await onSubmit({
+      type,
+      minor,
+      categoryId,
+      pot,
+      toPot,
+      note,
+      date,
+      cigarettes,
+      chipIns: chips.map((c) => ({ personId: c.personId!, minor: parseAmount(c.amount, currency)! })),
+    });
     setSaving(false);
     if (err) setError(err);
   }
@@ -141,6 +159,10 @@ export function EntryForm({ initial, lockType, submitLabel, onSubmit, footer }: 
 
       {buyingCigs && (
         <CigPurchaseFields value={cigs} onChange={setCigs} currency={currency} onSuggestAmount={suggestAmount} />
+      )}
+
+      {type === 'expense' && !lockType && (
+        <ChipInFields value={chipIns} onChange={setChipIns} total={parseAmount(amount, currency) ?? 0} currency={currency} />
       )}
 
       <DateStepper value={date} onChange={setDate} />
@@ -215,7 +237,7 @@ function PotPicker({
   );
 }
 
-function DateStepper({ value, onChange }: { value: string; onChange: (date: string) => void }) {
+export function DateStepper({ value, onChange }: { value: string; onChange: (date: string) => void }) {
   const theme = useTheme();
   const isToday = value >= today();
   return (

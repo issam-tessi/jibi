@@ -231,7 +231,7 @@ async function potId(database: SQLiteDatabase, pot: string) {
 
 type Snapshot = Record<string, Primitive>;
 const SNAPSHOT_COLUMNS = {
-  transactions: ['id', 'account_id', 'category_id', 'kind', 'transfer_id', 'amount_cents', 'occurred_on', 'note', 'created_at', 'bill_id'],
+  transactions: ['id', 'account_id', 'category_id', 'kind', 'transfer_id', 'amount_cents', 'occurred_on', 'note', 'created_at', 'bill_id', 'person_id'],
   categories: ['id', 'name', 'icon', 'color_slot', 'created_at', 'parent_id'],
 } as const;
 
@@ -243,6 +243,10 @@ async function put(database: SQLiteDatabase, table: 'transactions' | 'categories
   if (table === 'transactions' && snap.bill_id) {
     const bill = await database.getFirstAsync('SELECT 1 FROM bills WHERE id = ?', [snap.bill_id]);
     if (!bill) snap = { ...snap, bill_id: null };
+  }
+  if (table === 'transactions' && snap.person_id) {
+    const person = await database.getFirstAsync('SELECT 1 FROM people WHERE id = ?', [snap.person_id]);
+    if (!person) snap = { ...snap, person_id: null };
   }
   await database.runAsync(
     `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')}) ON CONFLICT (id) DO UPDATE SET ${set.join(', ')}`,
@@ -384,7 +388,7 @@ export const db = {
         await database.execAsync(`
           UPDATE meta SET v = 1 WHERE k = 'replaying';
           DELETE FROM workout_sets; DELETE FROM workouts; DELETE FROM prayer_logs; DELETE FROM gym_visits;
-          DELETE FROM cig_smokes; DELETE FROM cig_packs; DELETE FROM transactions; DELETE FROM bills;
+          DELETE FROM cig_smokes; DELETE FROM person_items; DELETE FROM people; DELETE FROM cig_packs; DELETE FROM transactions; DELETE FROM bills;
           DELETE FROM categories; DELETE FROM accounts; DELETE FROM history;
           ${SEED}
           UPDATE meta SET v = 0 WHERE k = 'group';

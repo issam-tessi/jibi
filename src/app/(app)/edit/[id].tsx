@@ -10,6 +10,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { formatDay } from '@/lib/dates';
+import { confirmAction } from '@/lib/confirm';
 import { db } from '@/lib/db';
 import { subcategoriesOf, useFinance, type Entry, type EntryRow } from '@/providers/finance-provider';
 import { useMoneyFormat } from '@/providers/privacy-provider';
@@ -48,7 +49,9 @@ export default function EditEntryScreen() {
     );
   }
 
-  // Unsorted payments open in a quick "pick a category" view; everything else opens the full editor.
+  // Money moved with a person is edited from their page; unsorted payments open in a quick "pick a category"
+  // view; everything else opens the full editor.
+  if (entry.person_id) return <PersonEntry entry={entry} />;
   return entry.kind === 'expense' && !entry.category ? <QuickSort entry={entry} /> : <FullEdit entry={entry} />;
 }
 
@@ -87,6 +90,41 @@ function QuickSort({ entry }: { entry: Entry }) {
       />
       {error && <ThemedText type="small">{error}</ThemedText>}
       <Button title="Edit amount, date or note" variant="secondary" onPress={() => setEditing(true)} />
+    </Sheet>
+  );
+}
+
+function PersonEntry({ entry }: { entry: Entry }) {
+  const { balances, deleteEntry } = useFinance();
+  const present = useEntryPresentation()(entry);
+  const fmt = useMoneyFormat(balances.currency, { spending: true });
+  async function remove() {
+    if (!(await confirmAction('Delete this entry?', `It comes off ${entry.person_name ?? 'their'}’s tab and your balance is updated.`, 'Delete'))) return;
+    const err = await deleteEntry(entry);
+    if (err) Alert.alert('Could not delete', err);
+    else router.back();
+  }
+  return (
+    <Sheet title={present.title}>
+      <View style={styles.summary}>
+        <ThemedText style={styles.icon}>{present.icon}</ThemedText>
+        <ThemedText style={styles.amount}>
+          {entry.kind === 'income' ? '+' : '−'}
+          {fmt(Math.abs(entry.amount_cents))}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+          {formatDay(entry.occurred_on)} · {present.where}
+          {entry.note ? `\n${entry.note}` : ''}
+        </ThemedText>
+      </View>
+      <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+        Money moved with a person isn’t counted as spending or income.
+      </ThemedText>
+      <Button
+        title={`Open ${entry.person_name ?? 'person'}`}
+        onPress={() => router.replace({ pathname: '/person/[id]', params: { id: entry.person_id! } })}
+      />
+      <Button title="Delete entry" variant="danger" onPress={remove} />
     </Sheet>
   );
 }
@@ -139,5 +177,6 @@ function FullEdit({ entry }: { entry: Entry }) {
 const styles = StyleSheet.create({
   summary: { alignItems: 'center', gap: Spacing.one, paddingVertical: Spacing.three },
   icon: { fontSize: 40, lineHeight: 48 },
+  center: { textAlign: 'center' },
   amount: { fontSize: 36, lineHeight: 44, fontWeight: 700, fontVariant: ['tabular-nums'] },
 });

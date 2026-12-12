@@ -303,7 +303,74 @@ const V7 = `
     SELECT brand, count(*) AS smoked FROM cig_smokes WHERE pack_id IS NULL AND from_stash = 1 GROUP BY brand;
 `;
 
-export const MIGRATIONS = [V1, V2, V3, V4, V5, V6, V7];
+// V8: people. Money and cigarettes you lend, borrow or give, per person.
+// - person_items is the ledger: amount > 0 means they owe you, < 0 means you owe them (money in millimes,
+//   cigarettes as a count). Gifts are kept for the record but never owed.
+// - Money that went through a pot is a transaction with person_id (left out of spending/income stats);
+//   a chip-in also remembers the payment it helped with (paid_for).
+// - Cigarettes given from the stash are cig_smokes rows tied to their item: they leave the stash but
+//   aren't counted as smoked.
+const TX_SNAPSHOT_V8 = (r: 'NEW' | 'OLD') =>
+  `json_object('id', ${r}.id, 'account_id', ${r}.account_id, 'category_id', ${r}.category_id, 'kind', ${r}.kind,
+    'transfer_id', ${r}.transfer_id, 'amount_cents', ${r}.amount_cents, 'occurred_on', ${r}.occurred_on,
+    'note', ${r}.note, 'created_at', ${r}.created_at, 'bill_id', ${r}.bill_id, 'person_id', ${r}.person_id)`;
+
+const V8 = `
+  CREATE TABLE people (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+    emoji TEXT NOT NULL DEFAULT '🙂',
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE UNIQUE INDEX people_name_idx ON people (lower(name));
+
+  ALTER TABLE transactions ADD COLUMN person_id TEXT REFERENCES people (id) ON DELETE SET NULL;
+  CREATE INDEX transactions_person_idx ON transactions (person_id) WHERE person_id IS NOT NULL;
+
+  CREATE TABLE person_items (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    person_id TEXT NOT NULL REFERENCES people (id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('money', 'cigarettes')),
+    amount INTEGER NOT NULL CHECK (amount <> 0),
+    gift INTEGER NOT NULL DEFAULT 0 CHECK (gift IN (0, 1)),
+    brand TEXT CHECK (brand IS NULL OR length(brand) BETWEEN 1 AND 40),
+    note TEXT CHECK (length(note) <= 280),
+    occurred_on TEXT NOT NULL DEFAULT (date('now', 'localtime')),
+    transaction_id TEXT REFERENCES transactions (id) ON DELETE CASCADE,
+    paid_for TEXT REFERENCES transactions (id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX person_items_person_idx ON person_items (person_id, occurred_on DESC);
+  CREATE INDEX person_items_paid_for_idx ON person_items (paid_for) WHERE paid_for IS NOT NULL;
+
+  ALTER TABLE cig_smokes ADD COLUMN given_item TEXT REFERENCES person_items (id) ON DELETE CASCADE;
+
+  CREATE VIEW person_balances AS
+    SELECT p.id, p.name, p.emoji, p.created_at,
+      coalesce(sum(CASE WHEN i.kind = 'money' AND i.gift = 0 THEN i.amount END), 0) AS money,
+      coalesce(sum(CASE WHEN i.kind = 'cigarettes' AND i.gift = 0 THEN i.amount END), 0) AS cigarettes,
+      max(i.occurred_on) AS last_on
+    FROM people p LEFT JOIN person_items i ON i.person_id = p.id
+    GROUP BY p.id;
+
+  DROP VIEW entries;
+  CREATE VIEW entries AS
+    SELECT t.id, t.kind, t.amount_cents, t.category_id, t.transfer_id, t.note, t.occurred_on, t.created_at,
+      a.kind AS account_kind, ta.kind AS to_account_kind, t.person_id, p.name AS person_name
+    FROM transactions t
+    JOIN accounts a ON a.id = t.account_id
+    LEFT JOIN transactions t2 ON t2.transfer_id = t.transfer_id AND t2.id <> t.id
+    LEFT JOIN accounts ta ON ta.id = t2.account_id
+    LEFT JOIN people p ON p.id = t.person_id
+    WHERE t.kind <> 'transfer' OR t.amount_cents < 0;
+
+  DROP TRIGGER transactions_log_insert;
+  DROP TRIGGER transactions_log_update;
+  DROP TRIGGER transactions_log_delete;
+  ${historyTriggers('transactions', TX_SNAPSHOT_V8)}
+`;
+
+export const MIGRATIONS = [V1, V2, V3, V4, V5, V6, V7, V8];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /** Starting point for a brand-new profile (same as the old Supabase sign-up trigger). */
@@ -316,4 +383,4 @@ export const SEED = `
 
 /** Columns stored as JSON text / 0-1 integers, converted when read. */
 export const JSON_COLUMNS: Record<string, string[]> = { history: ['old_row', 'new_row'], routines: ['exercises'] };
-export const BOOLEAN_COLUMNS: Record<string, string[]> = { history: ['undone'], bills: ['active'], cig_smokes: ['from_stash'] };
+export const BOOLEAN_COLUMNS: Record<string, string[]> = { history: ['undone'], bills: ['active'], cig_smokes: ['from_stash'], person_items: ['gift'] };

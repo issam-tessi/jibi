@@ -9,6 +9,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { formatDay } from '@/lib/dates';
 import { useMoneyFormat } from '@/providers/privacy-provider';
 import { useFinance, type Entry } from '@/providers/finance-provider';
+import { isIncome, isSpending } from '@/lib/people';
 
 const PREVIEW = 3;
 
@@ -34,8 +35,8 @@ export function DayGroup({
   const [mode, setMode] = useState<Mode>(startExpanded ? 'all' : 'preview');
   const fmt = useMoneyFormat(balances.currency, { spending: true });
 
-  const spent = entries.filter((e) => e.kind === 'expense').reduce((s, e) => s - e.amount_cents, 0);
-  const added = entries.filter((e) => e.kind === 'income').reduce((s, e) => s + e.amount_cents, 0);
+  const spent = entries.filter(isSpending).reduce((s, e) => s - e.amount_cents, 0);
+  const added = entries.filter(isIncome).reduce((s, e) => s + e.amount_cents, 0);
   const visible = mode === 'all' ? entries : mode === 'preview' ? entries.slice(0, PREVIEW) : [];
   const rest = entries.slice(PREVIEW);
 
@@ -94,8 +95,8 @@ export function DayGroup({
 
 /** e.g. "3 payments −45 DT · 1 move" */
 function summarize(entries: Entry[], fmt: (v: number) => string) {
-  const payments = entries.filter((e) => e.kind === 'expense');
-  const income = entries.filter((e) => e.kind === 'income');
+  const payments = entries.filter(isSpending);
+  const income = entries.filter(isIncome);
   const moves = entries.filter((e) => e.kind === 'transfer');
   const parts = [];
   if (payments.length)

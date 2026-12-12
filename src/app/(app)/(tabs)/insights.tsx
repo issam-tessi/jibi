@@ -97,6 +97,7 @@ function InsightsContent() {
       .from('entries')
       .select('amount_cents, occurred_on')
       .eq('kind', 'expense')
+      .is('person_id', null)
       .gte('occurred_on', yearFrom)
       .then(({ data }) => !cancelled && setYearRows(data ?? []));
     return () => {
@@ -116,6 +117,7 @@ function InsightsContent() {
     const byDay = new Map<string, number>();
 
     for (const r of monthRows) {
+      if (r.person_id) continue;
       const amount = Math.abs(r.amount_cents);
       if (r.kind === 'income') income += amount;
       else if (r.kind === 'transfer') {

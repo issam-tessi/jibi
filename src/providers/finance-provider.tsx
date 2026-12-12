@@ -35,6 +35,11 @@ export type EntryDraft = {
   cigarettes?: { brand: string; packs: number; cigarettes: number; place: string };
   /** The planned bill this payment settles (new payments only). */
   billId?: string | null;
+  /**
+   * People who put money in (new payments only): "10 DT sandwich, I paid 8 and Sami gave me 2". The payment
+   * keeps its full price; each chip-in is money added to the same pot that you owe back.
+   */
+  chipIns?: { personId: string; minor: number }[];
 };
 
 type Balances = Record<Pot, number> & { currency: string };
@@ -124,6 +129,7 @@ export function FinanceProvider({ children }: PropsWithChildren) {
         .select('*')
         .eq('kind', 'expense')
         .is('category_id', null)
+        .is('person_id', null)
         .order('occurred_on', { ascending: false })
         .order('created_at', { ascending: false }),
       db.from('history').select('*').order('id', { ascending: false }).limit(400),
@@ -197,15 +203,41 @@ export function FinanceProvider({ children }: PropsWithChildren) {
         };
         if (existing) return run(db.from('transactions').update(fields).eq('id', existing.id));
         const cigs = draft.type === 'expense' ? draft.cigarettes : undefined;
-        if (!cigs) return run(db.from('transactions').insert({ ...fields, kind: draft.type, bill_id: draft.billId ?? null }));
+        const chipIns = draft.type === 'expense' ? (draft.chipIns ?? []).filter((c) => c.minor > 0) : [];
         return run(
           (async () => {
             const { data, error } = await db
               .from('transactions')
-              .insert({ ...fields, kind: draft.type })
+              .insert({ ...fields, kind: draft.type, bill_id: draft.billId ?? null })
               .select('id')
               .single();
             if (error || !data) return { error };
+            for (const c of chipIns) {
+              const income = await db
+                .from('transactions')
+                .insert({
+                  account_id: accountId,
+                  kind: 'income',
+                  amount_cents: c.minor,
+                  person_id: c.personId,
+                  note: note ? `Chipped in · ${note}`.slice(0, 280) : 'Chipped in',
+                  occurred_on: draft.date,
+                })
+                .select('id')
+                .single();
+              if (income.error || !income.data) return { error: income.error };
+              const item = await db.from('person_items').insert({
+                person_id: c.personId,
+                kind: 'money',
+                amount: -c.minor,
+                note: note ? `Chipped in · ${note}`.slice(0, 280) : 'Chipped in',
+                occurred_on: draft.date,
+                transaction_id: income.data.id,
+                paid_for: data.id,
+              });
+              if (item.error) return item;
+            }
+            if (!cigs) return { error: null };
             return db.from('cig_packs').insert({
               transaction_id: data.id,
               brand: cigs.brand,
@@ -224,7 +256,16 @@ export function FinanceProvider({ children }: PropsWithChildren) {
         run(
           entry.transfer_id
             ? db.from('transactions').delete().eq('transfer_id', entry.transfer_id)
-            : db.from('transactions').delete().eq('id', entry.id)
+            : (async () => {
+                // Chip-ins toward this payment go with it.
+                const { data: chips } = await db.from('person_items').select('transaction_id').eq('paid_for', entry.id);
+                for (const c of chips ?? []) {
+                  if (!c.transaction_id) continue;
+                  const { error } = await db.from('transactions').delete().eq('id', c.transaction_id);
+                  if (error) return { error };
+                }
+                return db.from('transactions').delete().eq('id', entry.id);
+              })()
         ),
       createCategory: (name, icon, parentId) => {
         // Subcategories share their parent's color; new top-level ones take a free color slot.

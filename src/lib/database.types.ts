@@ -99,6 +99,8 @@ export type Database = {
           created_at: string;
           /** The planned bill this payment settles (on-device only). */
           bill_id?: string | null;
+          /** Money lent, borrowed or paid back with this person: not spending or income. */
+          person_id?: string | null;
         };
         Insert: {
           id?: string;
@@ -112,6 +114,7 @@ export type Database = {
           note?: string | null;
           created_at?: string;
           bill_id?: string | null;
+          person_id?: string | null;
         };
         Update: Partial<Database['public']['Tables']['transactions']['Insert']>;
         Relationships: [
@@ -170,6 +173,8 @@ export type Database = {
           pack_id: string | null;
           /** False for cigarettes that weren't yours (bummed, bought single): they don't touch the stock. */
           from_stash: boolean;
+          /** Given to someone (a person_items row): left the stash but wasn't smoked. */
+          given_item: string | null;
         };
         Insert: {
           id?: string;
@@ -179,8 +184,46 @@ export type Database = {
           smoked_at?: string;
           pack_id?: string | null;
           from_stash?: boolean;
+          given_item?: string | null;
         };
         Update: Partial<Database['public']['Tables']['cig_smokes']['Insert']>;
+        Relationships: [];
+      };
+      people: {
+        Row: { id: string; name: string; emoji: string; created_at: string };
+        Insert: { id?: string; name: string; emoji?: string; created_at?: string };
+        Update: Partial<Database['public']['Tables']['people']['Insert']>;
+        Relationships: [];
+      };
+      person_items: {
+        Row: {
+          id: string;
+          person_id: string;
+          kind: 'money' | 'cigarettes';
+          /** > 0: they owe you; < 0: you owe them. Millimes for money, a count for cigarettes. */
+          amount: number;
+          gift: boolean;
+          brand: string | null;
+          note: string | null;
+          occurred_on: string;
+          transaction_id: string | null;
+          paid_for: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          person_id: string;
+          kind: 'money' | 'cigarettes';
+          amount: number;
+          gift?: boolean;
+          brand?: string | null;
+          note?: string | null;
+          occurred_on?: string;
+          transaction_id?: string | null;
+          paid_for?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['person_items']['Insert']>;
         Relationships: [];
       };
       gym_visits: {
@@ -375,7 +418,13 @@ export type Database = {
           created_at: string;
           account_kind: AccountKind;
           to_account_kind: AccountKind | null;
+          person_id: string | null;
+          person_name: string | null;
         };
+        Relationships: [];
+      };
+      person_balances: {
+        Row: { id: string; name: string; emoji: string; created_at: string; money: number; cigarettes: number; last_on: string | null };
         Relationships: [];
       };
     };

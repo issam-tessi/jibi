@@ -10,6 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { today, toISODate } from '@/lib/dates';
 import { PRAYERS, cityById, prayerTimes } from '@/lib/prayer-times';
 import { useCigarettes } from '@/providers/cigarette-provider';
+import { usePeople } from '@/providers/people-provider';
 import { useFinance } from '@/providers/finance-provider';
 import { useGym } from '@/providers/gym-provider';
 import { useMoneyFormat } from '@/providers/privacy-provider';
@@ -19,6 +20,7 @@ import { usePrayers } from '@/providers/prayer-provider';
 import { useSession } from '@/providers/session-provider';
 import { useNow } from '@/hooks/use-now';
 import { formatDuration } from '@/lib/workouts';
+import { isIncome, isSpending } from '@/lib/people';
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
@@ -53,8 +55,20 @@ export default function QuickMenu() {
         <GymBlock />
         <Block color="#8E8E93" emoji="⚙️" title="Settings" detail="Categories, privacy, your profile" onPress={() => openTab('/settings')} />
       </View>
+      <PeopleBlock />
     </BottomSheet>
   );
+}
+
+/** People: who owes what, one tap from lending or sharing. */
+function PeopleBlock() {
+  const { people } = usePeople();
+  const { balances } = useFinance();
+  const fmt = useMoneyFormat(balances.currency);
+  const owed = people.reduce((s, p) => s + Math.max(0, p.money), 0);
+  const owe = people.reduce((s, p) => s + Math.max(0, -p.money), 0);
+  const detail = [owed > 0 && `owed ${fmt(owed)}`, owe > 0 && `you owe ${fmt(owe)}`].filter(Boolean).join(' · ');
+  return <Block slim color="#5E5CE6" emoji="👥" title="People" detail={detail || 'Lend, borrow, share cigarettes'} onPress={() => openSheet('/people')} />;
 }
 
 /** One big tappable block: tinted background, a large faded emoji in the corner, title, a big value and a line of detail. */
@@ -142,7 +156,7 @@ function PayBlock() {
   const day = today();
   // Today's spending and today's budget always show, even while balances are hidden.
   // Payments are stored as negative amounts.
-  const spent = activity.filter((e) => e.kind === 'expense' && e.occurred_on === day).reduce((s, e) => s - e.amount_cents, 0);
+  const spent = activity.filter((e) => isSpending(e) && e.occurred_on === day).reduce((s, e) => s - e.amount_cents, 0);
   const left = plan ? plan.todayBudget - plan.spentToday : null;
 
   return (

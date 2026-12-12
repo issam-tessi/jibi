@@ -22,7 +22,7 @@ export function billsForMonth(bills: Bill[], key: MonthKey) {
 }
 
 /** A payment as the plan sees it: money leaving Card or Cash this month. */
-export type MonthPayment = { amount: number; day: string; billId: string | null; kind: 'income' | 'expense' | 'transfer'; pot: string };
+export type MonthPayment = { amount: number; day: string; billId: string | null; kind: 'income' | 'expense' | 'transfer'; pot: string; personId?: string | null };
 
 export type BillStatus = { bill: Bill; due: string; paid: number; state: 'paid' | 'due' | 'late' };
 
@@ -98,7 +98,7 @@ export function buildMonthPlan({
   const perDay = freeToSpend > 0 ? Math.floor(freeToSpend / daysLeft) : 0;
 
   // Pace: everyday payments only (bill payments and moves between pots don't count).
-  const everyday = payments.filter((p) => p.kind === 'expense' && !p.billId);
+  const everyday = payments.filter((p) => p.kind === 'expense' && !p.billId && !p.personId);
   const spent = everyday.reduce((s, p) => s - p.amount, 0);
   const dailyAverage = spent / day;
   const spentToday = everyday.filter((p) => p.day === todayIso).reduce((s, p) => s - p.amount, 0);

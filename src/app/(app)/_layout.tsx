@@ -5,6 +5,7 @@ import { CigaretteProvider } from '@/providers/cigarette-provider';
 import { FinanceProvider } from '@/providers/finance-provider';
 import { GymProvider } from '@/providers/gym-provider';
 import { PanicProvider, usePanicActive } from '@/providers/panic-provider';
+import { PeopleProvider } from '@/providers/people-provider';
 import { PlanProvider } from '@/providers/plan-provider';
 import { PrayerProvider } from '@/providers/prayer-provider';
 import { WorkoutProvider } from '@/providers/workout-provider';
@@ -16,6 +17,7 @@ export default function AppLayout() {
     <FinanceProvider>
       <PlanProvider>
       <CigaretteProvider>
+      <PeopleProvider>
       <GymProvider>
       <PrayerProvider>
       <WorkoutProvider>
@@ -38,6 +40,8 @@ export default function AppLayout() {
         <Stack.Screen name="panic" options={{ presentation: 'modal' }} />
         <Stack.Screen name="quick" options={{ presentation: 'transparentModal', animation: 'none' }} />
         <Stack.Screen name="bill/[id]" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="people" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="person/[id]" options={{ presentation: 'modal' }} />
       </Stack>
       </PanicProvider>
       </PrivacyProvider>
@@ -45,6 +49,7 @@ export default function AppLayout() {
       </WorkoutProvider>
       </PrayerProvider>
       </GymProvider>
+      </PeopleProvider>
       </CigaretteProvider>
       </PlanProvider>
     </FinanceProvider>

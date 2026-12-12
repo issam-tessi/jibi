@@ -38,7 +38,7 @@ export function PlanProvider({ children }: PropsWithChildren) {
     setPayments(
       ((txs.data ?? []) as Tables<'transactions'>[])
         .filter((t) => kindOf.get(t.account_id) === 'card' || kindOf.get(t.account_id) === 'cash')
-        .map((t) => ({ amount: t.amount_cents, day: t.occurred_on, billId: t.bill_id ?? null, kind: t.kind, pot: kindOf.get(t.account_id)! }))
+        .map((t) => ({ amount: t.amount_cents, day: t.occurred_on, billId: t.bill_id ?? null, kind: t.kind, pot: kindOf.get(t.account_id)!, personId: t.person_id ?? null }))
     );
     setNow(at);
   }, []);

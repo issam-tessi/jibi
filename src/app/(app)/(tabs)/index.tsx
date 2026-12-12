@@ -8,6 +8,7 @@ import { MonthCalendar } from '@/components/month-calendar';
 import { PlanSummary } from '@/components/plan-view';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { PeopleStrip } from '@/components/people-strip';
 import { Card, SectionTitle, Segmented } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -18,6 +19,7 @@ import { useMoneyFormat } from '@/providers/privacy-provider';
 import { db } from '@/lib/db';
 import { useFinance, type Entry } from '@/providers/finance-provider';
 import { usePreferences, type HomeView } from '@/providers/preferences-provider';
+import { isIncome, isSpending } from '@/lib/people';
 
 type EntryType = 'income' | 'expense' | 'transfer';
 type ViewRow = Database['public']['Views']['entries']['Row'];
@@ -82,6 +84,8 @@ export default function HomeScreen() {
       </View>
 
       <PlanSummary />
+
+      <PeopleStrip />
 
       {error && <ThemedText type="small">{error}</ThemedText>}
 
@@ -213,8 +217,8 @@ export default function HomeScreen() {
 }
 
 function PeriodSummary({ entries, fmt }: { entries: Entry[]; fmt: (v: number) => string }) {
-  const spent = entries.filter((e) => e.kind === 'expense').reduce((s, e) => s - e.amount_cents, 0);
-  const added = entries.filter((e) => e.kind === 'income').reduce((s, e) => s + e.amount_cents, 0);
+  const spent = entries.filter(isSpending).reduce((s, e) => s - e.amount_cents, 0);
+  const added = entries.filter(isIncome).reduce((s, e) => s + e.amount_cents, 0);
   return (
     <View style={styles.summary}>
       <Card style={styles.summaryTile}>
@@ -304,7 +308,7 @@ function groupByDay(entries: Entry[]) {
 function spentByDay(entries: Entry[]) {
   const map = new Map<string, number>();
   for (const e of entries)
-    if (e.kind === 'expense') map.set(e.occurred_on, (map.get(e.occurred_on) ?? 0) - e.amount_cents);
+    if (isSpending(e)) map.set(e.occurred_on, (map.get(e.occurred_on) ?? 0) - e.amount_cents);
   return map;
 }
 
