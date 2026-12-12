@@ -41,7 +41,17 @@ export function EntryForm({ initial, lockType, submitLabel, onSubmit, footer }: 
   const [type, setType] = useState(initial.type);
   const [amount, setAmount] = useState(initial.minor ? toAmountInput(initial.minor, currency) : '');
   const [categoryId, setCategoryId] = useState(initial.categoryId);
-  const [pot, setPot] = useState(initial.pot);
+  const [pot, setPotRaw] = useState(initial.pot);
+  // Payments start on cash, money coming in on card, until you pick a pot yourself.
+  const [potPicked, setPotPicked] = useState(false);
+  const setPot = (p: Pot) => {
+    setPotRaw(p);
+    setPotPicked(true);
+  };
+  const changeType = (t: EntryType) => {
+    setType(t);
+    if (!potPicked) setPotRaw(t === 'expense' ? 'cash' : 'card');
+  };
   const [toPot, setToPot] = useState(initial.toPot);
   const [note, setNote] = useState(initial.note);
   const [date, setDate] = useState(initial.date);
@@ -89,7 +99,7 @@ export function EntryForm({ initial, lockType, submitLabel, onSubmit, footer }: 
 
   return (
     <>
-      {!lockType && <Segmented options={TYPES} value={type} onChange={setType} />}
+      {!lockType && <Segmented options={TYPES} value={type} onChange={changeType} />}
 
       <View style={styles.amountRow}>
         <ThemedText style={[styles.sign, { color: tint }]}>{sign}</ThemedText>

@@ -26,17 +26,25 @@ export function minorDigits(currency: string) {
   return formatter(currency).resolvedOptions().maximumFractionDigits ?? 2;
 }
 
-/** e.g. 1234500 millimes -> "1 234,500 DT"; whole amounts drop the decimals -> "1 234 DT". */
+const SYMBOLS: Record<string, string> = { TND: 'DT', EUR: '€', USD: '$', GBP: '£', MAD: 'DH' };
+
+/**
+ * e.g. 1234500 millimes -> "1 234,500 DT"; whole amounts drop the decimals -> "1 234 DT".
+ * Built by hand rather than with Intl: browsers disagree on French grouping (Safari can print "1,300 DT",
+ * which reads as 1 dinar 300 millimes). Thousands are always split by a no-break space, decimals by a comma,
+ * and the currency follows after a no-break space (ThemedText uses that to draw the decimals small).
+ */
 export function formatMoney(minor: number, currency = DEFAULT_CURRENCY) {
   const digits = minorDigits(currency);
   const factor = 10 ** digits;
-  const whole = minor % factor === 0;
-  // fr-TN groups thousands with a narrow no-break space (U+202F), which several fonts draw with zero width
-  // ("1500 DT" next to "1 500 DT"). Use a regular no-break space so grouping always shows.
-  return formatter(currency, whole ? 0 : digits)
-    .format(minor / factor)
-    .replace(/ /g, ' ');
+  const abs = Math.abs(Math.round(minor));
+  const units = String(Math.floor(abs / factor)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+  const fraction = abs % factor ? `,${String(abs % factor).padStart(digits, '0')}` : '';
+  return `${minor < 0 ? '-' : ''}${units}${fraction}\u00a0${SYMBOLS[currency] ?? currency}`;
 }
+
+/** Splits "1 234,500 DT" style amounts inside a text so the decimals can be drawn smaller. */
+export const MONEY_FRACTION = /(\d)(,\d+)(?=\u00a0[^\d\s])/g;
 
 /** Parses user input like "12", "12.5", "12,750" into positive minor units. Returns null if invalid. */
 export function parseAmount(input: string, currency = DEFAULT_CURRENCY): number | null {

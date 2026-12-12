@@ -26,7 +26,7 @@ export default function NewEntryScreen() {
           type,
           minor: due ? Math.max(0, due.bill.amount_cents - due.paid) : 0,
           categoryId: due ? due.bill.category_id : (params.category ?? null),
-          pot: due ? due.bill.pot : 'card',
+          pot: due ? due.bill.pot : type === 'expense' ? 'cash' : 'card',
           toPot: 'savings',
           note: due ? due.bill.name : '',
           date,

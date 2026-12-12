@@ -1,3 +1,4 @@
+import { Children, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, type TextProps } from 'react-native';
 
 import { Fonts, ThemeColor } from '@/constants/theme';
@@ -25,16 +26,40 @@ export type ThemedTextProps = TextProps & {
   themeColor?: ThemeColor;
 };
 
-export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
+// The decimals of an amount as formatMoney writes it: ",500" right before a no-break space and the currency.
+const FRACTION = /(,\d+(?=\u00a0[^\d\s]))/;
+
+/** Draws the decimals of any amount in the text smaller: "1 234,500 DT" reads as 1 234 DT with ,500 in small. */
+function smallDecimals(children: ReactNode, fontSize: number): ReactNode {
+  let changed = false;
+  const out = Children.map(children, (child) => {
+    if (typeof child !== 'string' || !FRACTION.test(child)) return child;
+    changed = true;
+    return child.split(FRACTION).map((part, i) =>
+      i % 2 ? (
+        <Text key={i} style={{ fontSize: Math.round(fontSize * 0.62) }}>
+          {part}
+        </Text>
+      ) : (
+        part
+      )
+    );
+  });
+  return changed ? out : children;
+}
+
+export function ThemedText({ style, type = 'default', themeColor, children, ...rest }: ThemedTextProps) {
   const theme = useTheme();
   const linkColor = type === 'link' || type === 'linkPrimary' ? theme.accent : undefined;
+  const fontSize = (StyleSheet.flatten(style)?.fontSize as number | undefined) ?? styles[type].fontSize ?? 17;
 
   return (
     <Text
       maxFontSizeMultiplier={type === 'title' || type === 'subtitle' ? 1.6 : 2.2}
       style={[{ color: linkColor ?? theme[themeColor ?? 'text'] }, styles[type], style]}
-      {...rest}
-    />
+      {...rest}>
+      {smallDecimals(children, fontSize)}
+    </Text>
   );
 }
 
