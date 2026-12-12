@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { BarChart, type Bar } from '@/components/bar-chart';
 import { EntryRow } from '@/components/entry-row';
+import { CigarettesMonth, Delta, PeopleMonth, TopPayments, WeekdayPattern } from '@/components/insights-extras';
 import { MoneyFlows } from '@/components/money-flows';
 import { PlanView } from '@/components/plan-view';
 import { Screen } from '@/components/screen';
@@ -69,11 +70,18 @@ function InsightsContent() {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [monthRows, setMonthRows] = useState<ViewRow[]>([]);
+  const [prevRows, setPrevRows] = useState<ViewRow[]>([]);
   const [yearRows, setYearRows] = useState<Pick<ViewRow, 'amount_cents' | 'occurred_on'>[]>([]);
 
   const { from, to } = monthRange(cursor.year, cursor.month);
   const yearFrom = monthRange(thisMonth.year, thisMonth.month - 11).from;
   const isCurrentMonth = cursor.year === thisMonth.year && cursor.month === thisMonth.month;
+  const prev = shift(cursor, -1);
+  const prevRange = monthRange(prev.year, prev.month);
+  // The current month is compared with last month up to the same day, so it isn't always "less".
+  const prevUntil = isCurrentMonth
+    ? toISODate(new Date(prev.year, prev.month, Math.min(now.getDate(), new Date(prev.year, prev.month + 1, 0).getDate()) + 1))
+    : prevRange.to;
 
   // Refetch when the month changes or any entry is added/edited (activity changes).
   useEffect(() => {
@@ -90,6 +98,34 @@ function InsightsContent() {
       cancelled = true;
     };
   }, [from, to, activity]);
+
+  useEffect(() => {
+    let cancelled = false;
+    db
+      .from('entries')
+      .select('*')
+      .eq('kind', 'expense')
+      .is('person_id', null)
+      .gte('occurred_on', prevRange.from)
+      .lt('occurred_on', prevUntil)
+      .then(({ data }) => !cancelled && setPrevRows(data ?? []));
+    return () => {
+      cancelled = true;
+    };
+  }, [prevRange.from, prevUntil, activity]);
+
+  const prevStats = useMemo(() => {
+    const byCategory = new Map<string | null, number>();
+    let spent = 0;
+    for (const r of prevRows) {
+      spent -= r.amount_cents;
+      const root = rootCategoryId(categories, r.category_id);
+      byCategory.set(root, (byCategory.get(root) ?? 0) - r.amount_cents);
+    }
+    return { spent, byCategory };
+  }, [prevRows, categories]);
+  const prevName = formatMonth(prev.year, prev.month).split(' ')[0];
+  const compareLabel = isCurrentMonth ? `vs ${prevName} by this day` : `vs ${prevName}`;
 
   useEffect(() => {
     let cancelled = false;
@@ -259,7 +295,7 @@ function InsightsContent() {
       <>
       <Card style={styles.chartCard}>
         <View>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.capitalize}>
+          <ThemedText type="small" themeColor="textSecondary">
             {header.label}
           </ThemedText>
           <ThemedText style={styles.headline}>{fmt(header.value)}</ThemedText>
@@ -322,7 +358,7 @@ function InsightsContent() {
 
       <View style={styles.tiles}>
         <StatTile label="In" value={`+${fmt(stats.income)}`} />
-        <StatTile label="Spent" value={`−${fmt(stats.spent)}`} />
+        <StatTile label="Spent" value={`−${fmt(stats.spent)}`} extra={<Delta now={stats.spent} before={prevStats.spent} showNew={false} />} />
         <StatTile label="🐷 Saved" value={`${stats.saved < 0 ? '−' : '+'}${fmt(Math.abs(stats.saved))}`} />
       </View>
 
@@ -340,8 +376,22 @@ function InsightsContent() {
           <ThemedText type="smallBold" style={styles.breakdownTitle}>
             By category
           </ThemedText>
+          <ThemedText type="small" themeColor="textMuted">
+            Changes are {compareLabel}.
+          </ThemedText>
           {stats.slices.map((s) => (
-            <CategoryBar key={s.key} slice={s} share={s.value / stats.spent} amount={fmt(s.value)} format={fmt} />
+            <CategoryBar
+              key={s.key}
+              slice={s}
+              share={s.value / stats.spent}
+              amount={fmt(s.value)}
+              format={fmt}
+              delta={
+                s.key === 'other' || s.key === 'unsorted' ? null : (
+                  <Delta now={s.value} before={prevStats.byCategory.get(s.key) ?? 0} format={fmt} />
+                )
+              }
+            />
           ))}
 
           <View style={[styles.sortedBar, { backgroundColor: theme.backgroundElement }]}>
@@ -361,6 +411,24 @@ function InsightsContent() {
           </View>
         </Card>
       )}
+
+      {prevStats.spent > 0 && (
+        <ThemedText type="small" themeColor="textMuted" style={styles.note}>
+          Spending {compareLabel}: {fmt(prevStats.spent)} then, {fmt(stats.spent)} now.
+        </ThemedText>
+      )}
+      <TopPayments monthRows={monthRows} />
+      <WeekdayPattern monthRows={monthRows} year={cursor.year} month={cursor.month} lastDay={daysElapsed} format={fmt} />
+      <PeopleMonth from={from} to={to} format={fmt} />
+      <CigarettesMonth
+        monthRows={monthRows}
+        from={from}
+        to={to}
+        prevFrom={prevRange.from}
+        daysElapsed={daysElapsed}
+        isCurrentMonth={isCurrentMonth}
+        format={fmt}
+      />
       </>
       )}
     </Screen>
@@ -387,7 +455,7 @@ function MonthArrow({ label, onPress, disabled }: { label: string; onPress: () =
   );
 }
 
-function StatTile({ label, value }: { label: string; value: string }) {
+function StatTile({ label, value, extra }: { label: string; value: string; extra?: ReactNode }) {
   return (
     <Card style={styles.tile}>
       <ThemedText type="small" themeColor="textSecondary">
@@ -396,6 +464,7 @@ function StatTile({ label, value }: { label: string; value: string }) {
       <ThemedText type="smallBold" numberOfLines={1} adjustsFontSizeToFit>
         {value}
       </ThemedText>
+      {extra}
     </Card>
   );
 }
@@ -432,7 +501,19 @@ function SplitBar({
   );
 }
 
-function CategoryBar({ slice, share, amount, format }: { slice: Slice; share: number; amount: string; format: (v: number) => string }) {
+function CategoryBar({
+  slice,
+  share,
+  amount,
+  format,
+  delta,
+}: {
+  slice: Slice;
+  share: number;
+  amount: string;
+  format: (v: number) => string;
+  delta?: ReactNode;
+}) {
   const theme = useTheme();
   return (
     <View style={styles.categoryRow}>
@@ -450,6 +531,7 @@ function CategoryBar({ slice, share, amount, format }: { slice: Slice; share: nu
       <View style={[styles.track, { backgroundColor: theme.backgroundElement }]}>
         <View style={[styles.bar, { width: `${Math.max(share * 100, 1)}%`, backgroundColor: slice.color }]} />
       </View>
+      {delta && <View style={styles.deltaRow}>{delta}</View>}
       {slice.subs?.map((s) => (
         <View key={s.key} style={styles.subRow}>
           <ThemedText type="small" themeColor="textSecondary" style={styles.categoryName} numberOfLines={1}>
@@ -497,5 +579,7 @@ const styles = StyleSheet.create({
   bar: { height: 6, borderRadius: 3 },
   sortedBar: { height: 8, borderRadius: 4, overflow: 'hidden', marginTop: Spacing.two },
   sortedFill: { height: 8, borderRadius: Radius.small },
+  deltaRow: { alignItems: 'flex-end' },
+  note: { textAlign: 'center' },
   sortedRow: { flexDirection: 'row', justifyContent: 'space-between' },
 });
