@@ -51,6 +51,8 @@ type CigaretteState = {
 type CigaretteActions = {
   refresh: () => Promise<void>;
   smoke: (brand: string, note: string) => Promise<string | null>;
+  /** One tap, one cigarette (the quick menu): returns the new smoke's id so it can be undone. */
+  smokeNow: (brand: string) => Promise<{ id: string | null; error: string | null }>;
   deleteSmoke: (id: string) => Promise<string | null>;
   /**
    * Sets how many you smoked on a day from one source ("yesterday, 19 from that Marlboro pack"): adds the
@@ -117,6 +119,11 @@ export function CigaretteProvider({ children }: PropsWithChildren) {
     return {
       refresh,
       smoke: (brand, note) => run(db.from('cig_smokes').insert({ brand, note: note.trim() || null })),
+      smokeNow: async (brand) => {
+        const { data, error } = await db.from('cig_smokes').insert({ brand }).select('id').single();
+        if (!error) await refresh();
+        return { id: data?.id ?? null, error: error?.message ?? null };
+      },
       deleteSmoke: (id) => run(db.from('cig_smokes').delete().eq('id', id)),
       setDayCount: async (day, source, count) => {
         const key = sourceKey(source);
