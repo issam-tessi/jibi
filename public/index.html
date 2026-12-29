@@ -48,6 +48,24 @@
         inset: 0;
         overflow: hidden;
       }
+      /*
+        Behave like an app: holding a button or a text never selects it or opens the iOS callout.
+        Fields you type in must stay selectable, or Safari won't let you type or move the cursor.
+      */
+      *,
+      *::before,
+      *::after {
+        -webkit-user-select: none !important;
+        user-select: none !important;
+        -webkit-touch-callout: none !important;
+      }
+      input,
+      textarea,
+      [contenteditable='true'] {
+        -webkit-user-select: text !important;
+        user-select: text !important;
+        -webkit-touch-callout: default !important;
+      }
       #root {
         display: flex;
         height: 100%;
