@@ -11,8 +11,8 @@ Personal finance tracker. One TypeScript codebase for **web, iOS and Android**.
 | Mobile builds | EAS Build / Submit (`eas.json`) |
 
 All data lives on the device in SQLite (`jibi-<username>.db`; on web it runs as WebAssembly in the browser).
-Nothing syncs between devices. If someone connects Claude in Settings, a copy of their last 90 days of smoking goes to
-their own relay (`relay/`); nothing else leaves the device. The first time someone signs in on a device with their existing password, the app
+Nothing syncs between devices. If someone connects Claude in Settings, a copy of the areas they switch on (smoking,
+money, people, gym, prayer) goes to their own relay (`relay/`); nothing else leaves the device. The first time someone signs in on a device with their existing password, the app
 checks it against the old Supabase project and copies their data over once; after that it works offline.
 People who never had a cloud account just create a local password.
 
@@ -40,7 +40,7 @@ src/app/                 routes (Expo Router)
   (app)/index.tsx        monthly overview
   (app)/transactions.tsx add / list / delete
 src/lib/db/              on-device SQLite: schema + history triggers, Supabase-shaped query API, cloud import
-src/lib/claude-sync.ts   sends the smoking log to the Claude relay and applies Claude's edits
+src/lib/claude/          shares the areas you pick with the Claude relay and applies Claude's edits
 relay/                   the relay and MCP server (Cloudflare Worker), see relay/README.md
 src/lib/supabase.ts      legacy cloud client (one-time import only)
 src/lib/database.types.ts row types shared by the app

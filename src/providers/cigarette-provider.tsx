@@ -25,7 +25,7 @@ export const sourceKey = (src: SmokeSource) => (src.kind === 'pack' ? `p:${src.p
 export type PackLeft = { pack: CigPack; used: number; left: number };
 
 /** Each pack's cigarettes left: smokes tied to a pack come out of it, the others out of the oldest pack first. */
-function packsLeft(packs: CigPack[], packUse: Map<string, number>, looseUse: Map<string, number>): PackLeft[] {
+export function packsLeft(packs: CigPack[], packUse: Map<string, number>, looseUse: Map<string, number>): PackLeft[] {
   const oldestFirst = [...packs].sort((a, b) => a.bought_on.localeCompare(b.bought_on) || a.created_at.localeCompare(b.created_at));
   const loose = new Map(looseUse);
   return oldestFirst.map((pack) => {

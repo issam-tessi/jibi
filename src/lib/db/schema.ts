@@ -417,7 +417,15 @@ const V10 = `
   END;
 `;
 
-export const MIGRATIONS = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
+// V11: the edits Claude made that were applied, so none is ever applied twice.
+const V11 = `
+  CREATE TABLE claude_edits (
+    id TEXT PRIMARY KEY,
+    applied_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+`;
+
+export const MIGRATIONS = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /** Starting point for a brand-new profile (same as the old Supabase sign-up trigger). */

@@ -1,16 +1,19 @@
 // Mailbox between Claude and the app. The app's data lives on the phone, which nothing can call, so:
-//   - the app (while open) posts a copy of the smoking log and collects the edits waiting for it;
+//   - the app (while open) posts a copy of the areas its owner shares and collects the edits waiting for it;
 //   - Claude reads that copy and leaves edits through MCP tools.
 //
 // Keys: the app makes a random device key. Claude's key is sha256('claude:' + device key), so the address given
-// to Claude can read the log and queue edits, but can't pose as the app. Each key pair has its own mailbox.
+// to Claude can read that copy and queue edits, but can't pose as the app. Each key pair has its own mailbox.
 import { DurableObject } from 'cloudflare:workers';
 
 import { handleRpc } from './mcp.js';
 
-const MAX_BODY = 1_500_000;
-const MAX_PENDING = 200;
-const KEEP_RESULTS = 30;
+const MAX_BODY = 8_000_000;
+/** What one stored value may weigh (the platform stops at 2 MB). */
+const MAX_AREA = 1_900_000;
+const AREAS = ['smoking', 'money', 'people', 'gym', 'prayer'];
+const MAX_PENDING = 300;
+const KEEP_RESULTS = 200;
 /** A mailbox its app stopped using is erased. */
 const EXPIRES_MS = 90 * 86_400_000;
 
@@ -84,26 +87,49 @@ export class Mailbox extends DurableObject {
     return (await this.ctx.storage.get('syncedAt')) !== undefined;
   }
 
-  /** The app's visit: takes its latest copy and the results of edits it applied, returns the edits still waiting. */
-  async sync({ snapshot, results = [] }) {
+  /**
+   * The app's visit: takes the areas that changed and the results of edits it applied, returns the edits still
+   * waiting and the shared areas it has no copy of. Areas no longer shared are erased.
+   */
+  async sync({ v, timeZone, shared = [], areas = {}, results = [] }) {
     const store = this.ctx.storage;
-    let edits = (await store.get('edits')) ?? [];
     const now = new Date().toISOString();
+    await store.put('syncedAt', now);
+    await store.setAlarm(Date.now() + EXPIRES_MS);
+    // A bare check that a relay is here, or an app from before areas existed: it can't apply today's edits.
+    if (v !== 2) return { edits: [] };
+
+    let edits = (await store.get('edits')) ?? [];
     const done = new Map(results.map((r) => [r.id, r]));
-    const finished = edits.filter((e) => done.has(e.id)).map((e) => ({ id: e.id, summary: e.summary, ok: !!done.get(e.id).ok, message: done.get(e.id).message, at: now }));
+    const finished = edits
+      .filter((e) => done.has(e.id))
+      .map((e) => ({ id: e.id, summary: e.summary, ok: !!done.get(e.id).ok, message: done.get(e.id).message, at: now }));
     if (finished.length) {
       edits = edits.filter((e) => !done.has(e.id));
       await store.put({ edits, results: [...finished.reverse(), ...((await store.get('results')) ?? [])].slice(0, KEEP_RESULTS) });
     }
-    if (snapshot) await store.put('snapshot', snapshot);
-    await store.put('syncedAt', now);
-    await store.setAlarm(Date.now() + EXPIRES_MS);
-    return { edits };
+
+    const wanted = AREAS.filter((a) => shared.includes(a));
+    await store.put('meta', { timeZone, shared: wanted });
+    await store.delete(['snapshot', ...AREAS.filter((a) => !wanted.includes(a)).map((a) => `area:${a}`)]);
+    for (const a of wanted) {
+      if (!areas[a]) continue;
+      if (JSON.stringify(areas[a]).length > MAX_AREA) areas[a] = { too_big: true };
+      await store.put(`area:${a}`, areas[a]);
+    }
+    const held = await store.list({ prefix: 'area:' });
+    return { edits, missing: wanted.filter((a) => !held.has(`area:${a}`)) };
   }
 
   async read() {
-    const all = await this.ctx.storage.get(['snapshot', 'syncedAt', 'edits', 'results']);
-    return { snapshot: all.get('snapshot') ?? null, syncedAt: all.get('syncedAt') ?? null, edits: all.get('edits') ?? [], results: all.get('results') ?? [] };
+    const all = await this.ctx.storage.get(['meta', 'syncedAt', 'edits', 'results', ...AREAS.map((a) => `area:${a}`)]);
+    return {
+      meta: all.get('meta') ?? null,
+      areas: Object.fromEntries(AREAS.filter((a) => all.has(`area:${a}`)).map((a) => [a, all.get(`area:${a}`)])),
+      syncedAt: all.get('syncedAt') ?? null,
+      edits: all.get('edits') ?? [],
+      results: all.get('results') ?? [],
+    };
   }
 
   async queue(edit) {

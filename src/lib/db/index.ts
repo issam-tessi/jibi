@@ -256,51 +256,55 @@ async function put(database: SQLiteDatabase, table: 'transactions' | 'categories
 
 type HistoryRow = { id: number; op: string; table_name: 'transactions' | 'categories'; row_id: string; old_row: string | null; new_row: string | null };
 
-const RPCS = {
-  move_money: async (a: { amount: number; from_pot: string; to_pot: string; note?: string | null; occurred_on?: string }) =>
-    write(async (database) => {
-      if (!(a.amount > 0)) throw new Error('Amount must be positive');
-      const from = await potId(database, a.from_pot);
-      const to = await potId(database, a.to_pot);
-      if (from === to) throw new Error('Pick two different pots');
-      const tid = (await database.getFirstAsync<{ id: string }>("SELECT lower(hex(randomblob(16))) AS id"))!.id;
-      const sql = `INSERT INTO transactions (account_id, kind, amount_cents, transfer_id, note, occurred_on)
-        VALUES (?, 'transfer', ?, ?, ?, coalesce(?, date('now', 'localtime')))`;
-      const day = a.occurred_on ?? null;
-      await database.runAsync(sql, [from, -a.amount, tid, a.note ?? null, day]);
-      await database.runAsync(sql, [to, a.amount, tid, a.note ?? null, day]);
-      return tid;
-    }),
+/** Money changes made of several statements, run inside a write (an RPC below, or one of Claude's edits). */
+export const steps = {
+  move_money: async (database: SQLiteDatabase, a: { amount: number; from_pot: string; to_pot: string; note?: string | null; occurred_on?: string }) => {
+    if (!(a.amount > 0)) throw new Error('Amount must be positive');
+    const from = await potId(database, a.from_pot);
+    const to = await potId(database, a.to_pot);
+    if (from === to) throw new Error('Pick two different pots');
+    const tid = (await database.getFirstAsync<{ id: string }>("SELECT lower(hex(randomblob(16))) AS id"))!.id;
+    const sql = `INSERT INTO transactions (account_id, kind, amount_cents, transfer_id, note, occurred_on)
+      VALUES (?, 'transfer', ?, ?, ?, coalesce(?, date('now', 'localtime')))`;
+    const day = a.occurred_on ?? null;
+    await database.runAsync(sql, [from, -a.amount, tid, a.note ?? null, day]);
+    await database.runAsync(sql, [to, a.amount, tid, a.note ?? null, day]);
+    return tid;
+  },
 
-  update_transfer: async (a: { transfer: string; amount: number; from_pot: string; to_pot: string; note?: string | null; occurred_on?: string }) =>
-    write(async (database) => {
-      if (!(a.amount > 0)) throw new Error('Amount must be positive');
-      const from = await potId(database, a.from_pot);
-      const to = await potId(database, a.to_pot);
-      if (from === to) throw new Error('Pick two different pots');
-      // The outgoing leg is the negative one; update it last so both legs stay distinguishable.
-      const inn = await database.runAsync(
-        'UPDATE transactions SET account_id = ?, amount_cents = ?, note = ?, occurred_on = coalesce(?, occurred_on) WHERE transfer_id = ? AND amount_cents > 0',
-        [to, a.amount, a.note ?? null, a.occurred_on ?? null, a.transfer]
-      );
-      const out = await database.runAsync(
-        'UPDATE transactions SET account_id = ?, amount_cents = ?, note = ?, occurred_on = coalesce(?, occurred_on) WHERE transfer_id = ? AND amount_cents < 0',
-        [from, -a.amount, a.note ?? null, a.occurred_on ?? null, a.transfer]
-      );
-      if (inn.changes !== 1 || out.changes !== 1) throw new Error('Transfer not found');
-      return null;
-    }),
+  update_transfer: async (database: SQLiteDatabase, a: { transfer: string; amount: number; from_pot: string; to_pot: string; note?: string | null; occurred_on?: string }) => {
+    if (!(a.amount > 0)) throw new Error('Amount must be positive');
+    const from = await potId(database, a.from_pot);
+    const to = await potId(database, a.to_pot);
+    if (from === to) throw new Error('Pick two different pots');
+    // The outgoing leg is the negative one; update it last so both legs stay distinguishable.
+    const inn = await database.runAsync(
+      'UPDATE transactions SET account_id = ?, amount_cents = ?, note = ?, occurred_on = coalesce(?, occurred_on) WHERE transfer_id = ? AND amount_cents > 0',
+      [to, a.amount, a.note ?? null, a.occurred_on ?? null, a.transfer]
+    );
+    const out = await database.runAsync(
+      'UPDATE transactions SET account_id = ?, amount_cents = ?, note = ?, occurred_on = coalesce(?, occurred_on) WHERE transfer_id = ? AND amount_cents < 0',
+      [from, -a.amount, a.note ?? null, a.occurred_on ?? null, a.transfer]
+    );
+    if (inn.changes !== 1 || out.changes !== 1) throw new Error('Transfer not found');
+    return null;
+  },
 
   /** Deletes a category and its subcategories; their payments go back to "To sort" in the same undoable action. */
-  delete_category: async (a: { id: string }) =>
-    write(async (database) => {
-      const family = 'SELECT id FROM categories WHERE id = ? OR parent_id = ?';
-      await database.runAsync(`UPDATE transactions SET category_id = NULL WHERE category_id IN (${family})`, [a.id, a.id]);
-      // Subcategories first, so undo (which restores in reverse) brings the parent back before them.
-      await database.runAsync('DELETE FROM categories WHERE parent_id = ?', [a.id]);
-      await database.runAsync('DELETE FROM categories WHERE id = ?', [a.id]);
-      return null;
-    }),
+  delete_category: async (database: SQLiteDatabase, a: { id: string }) => {
+    const family = 'SELECT id FROM categories WHERE id = ? OR parent_id = ?';
+    await database.runAsync(`UPDATE transactions SET category_id = NULL WHERE category_id IN (${family})`, [a.id, a.id]);
+    // Subcategories first, so undo (which restores in reverse) brings the parent back before them.
+    await database.runAsync('DELETE FROM categories WHERE parent_id = ?', [a.id]);
+    await database.runAsync('DELETE FROM categories WHERE id = ?', [a.id]);
+    return null;
+  },
+};
+
+const RPCS = {
+  move_money: (a: Parameters<typeof steps.move_money>[1]) => write((database) => steps.move_money(database, a)),
+  update_transfer: (a: Parameters<typeof steps.update_transfer>[1]) => write((database) => steps.update_transfer(database, a)),
+  delete_category: (a: Parameters<typeof steps.delete_category>[1]) => write((database) => steps.delete_category(database, a)),
 
   /** Undo (redo = false) or redo (redo = true) one action group. */
   replay_history: async (a: { group_id: number; redo: boolean }) =>
@@ -360,6 +364,17 @@ export const db = {
     } catch (e) {
       return { data: null, error: toError(e) };
     }
+  },
+  /**
+   * Runs one of Claude's edits as a single transaction (and a single undo step): all of it happens or none of it.
+   * The edit's id is recorded with it, so an edit delivered twice is only ever applied once.
+   */
+  async claudeEdit(id: string, task: (database: SQLiteDatabase) => Promise<void>) {
+    await write(async (database) => {
+      if (await database.getFirstAsync('SELECT 1 FROM claude_edits WHERE id = ?', [id])) return;
+      await database.runAsync('INSERT INTO claude_edits (id) VALUES (?)', [id]);
+      await task(database);
+    });
   },
   /** Raw access for bulk work (import); runs outside the undo history. */
   async importRows(table: string, rows: Record<string, unknown>[]) {

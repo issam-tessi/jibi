@@ -58,11 +58,12 @@ function describe(group: HistoryRow[], { potOf, categoryName, currency }: Lookup
     return { icon: '✏️', title: 'Edited category', detail: `${before?.icon ?? ''} ${before?.name ?? ''} → ${name}`.trim() };
   }
 
-  const first = txs[0];
+  // A payment saved together with its chip-ins (or several entries deleted at once) is one action: lead with a payment.
+  const first = txs.find((r) => snap(r)?.kind === 'expense') ?? txs[0];
   const s = snap(first);
   const kind = s?.kind;
 
-  if (kind === 'transfer') {
+  if (kind === 'transfer' && txs.length <= 2) {
     const out = txs.find((r) => Number(snap(r)?.amount_cents) < 0) ?? first;
     const inn = txs.find((r) => Number(snap(r)?.amount_cents) > 0) ?? first;
     const path = `${where(snap(out))} → ${where(snap(inn))}`;
@@ -73,7 +74,8 @@ function describe(group: HistoryRow[], { potOf, categoryName, currency }: Lookup
   const amount = fmt(s?.amount_cents);
   const label = kind === 'income' ? 'money added' : 'payment';
   const cat = kind === 'expense' ? (categoryName(s?.category_id as string) ?? 'To sort') : null;
-  const tail = [where(s), cat, s?.note].filter(Boolean).join(' · ');
+  const others = txs.length - 1;
+  const tail = [where(s), cat, s?.note, others && `+${others} more`].filter(Boolean).join(' · ');
 
   if (first.op === 'insert')
     return { icon: kind === 'income' ? '➕' : '🧾', title: kind === 'income' ? `Added ${amount}` : `Payment ${amount}`, detail: tail };

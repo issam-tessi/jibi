@@ -18,12 +18,12 @@ export default function AppLayout() {
     <FinanceProvider>
       <PlanProvider>
       <CigaretteProvider>
-      <ClaudeProvider>
       <PeopleProvider>
       <GymProvider>
       <PrayerProvider>
       <WorkoutProvider>
       <SessionProvider>
+      <ClaudeProvider>
       <PrivacyProvider>
       <PanicProvider>
       <PanicStatusBar />
@@ -47,12 +47,12 @@ export default function AppLayout() {
       </Stack>
       </PanicProvider>
       </PrivacyProvider>
+      </ClaudeProvider>
       </SessionProvider>
       </WorkoutProvider>
       </PrayerProvider>
       </GymProvider>
       </PeopleProvider>
-      </ClaudeProvider>
       </CigaretteProvider>
       </PlanProvider>
     </FinanceProvider>
