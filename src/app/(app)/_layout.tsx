@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
+import { UpdateBanner } from '@/components/update-banner';
 import { CigaretteProvider } from '@/providers/cigarette-provider';
 import { ClaudeProvider } from '@/providers/claude-provider';
 import { FinanceProvider } from '@/providers/finance-provider';
@@ -45,6 +46,7 @@ export default function AppLayout() {
         <Stack.Screen name="people" options={{ presentation: 'modal' }} />
         <Stack.Screen name="person/[id]" options={{ presentation: 'modal' }} />
       </Stack>
+      <UpdateBanner />
       </PanicProvider>
       </PrivacyProvider>
       </ClaudeProvider>

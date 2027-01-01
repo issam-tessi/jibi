@@ -1,7 +1,6 @@
 import { useFocusEffect } from 'expo-router';
-import { Fragment, useCallback, useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
+import { Fragment, useCallback, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Easing,
   Platform,
@@ -9,7 +8,6 @@ import {
   ScrollView,
   StyleSheet,
   View,
-  type GestureResponderEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
@@ -18,6 +16,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BalanceCard } from '@/components/balance-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { WebPull } from '@/components/web-pull';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useCigarettes } from '@/providers/cigarette-provider';
@@ -25,22 +24,18 @@ import { useFinance } from '@/providers/finance-provider';
 import { useGym } from '@/providers/gym-provider';
 import { usePlan } from '@/providers/plan-provider';
 import { usePrayers } from '@/providers/prayer-provider';
+import { lookForUpdate, reloadApp } from '@/lib/app-update';
 import { onScrollToTop } from '@/lib/scroll-top';
 import { useSession } from '@/providers/session-provider';
 import { useWorkouts } from '@/providers/workout-provider';
 
-/** Web pull, in points the content moves (the finger moves twice as far): refresh the data, or reload the page. */
-const PULL_TRIGGER = 64;
-const PULL_DEEP = 140;
-const PULL_MAX = 180;
-const PULL_HOLD = 52;
 /** iOS overscroll (points past the top) where the hint shows, and where letting go reloads the whole page. */
 const DEEP_HINT = 110;
 const DEEP_PULL = 190;
 
 /**
  * Tab screen shell on the grouped background, clear of the floating tab bar. Pull down to refresh the data;
- * keep pulling (on iOS) and let go to reload the whole page, which also resets everything on it.
+ * keep pulling and let go to reload the whole page (on the web, the app itself).
  * Tapping the current tab again scrolls back to the top.
  * With a `title`, the screen opens on an iOS large title that scrolls with the content (and `header`
  * becomes an optional accessory beside it). Without one, `header` is pinned above the content and
@@ -105,7 +100,13 @@ export function Screen({
     setDeep(0);
   };
 
-  const pull = useWebPull(reload, reloadPage, refreshing);
+  const pageRef = useRef<View>(null);
+  const [headerEnd, setHeaderEnd] = useState(0);
+  // A small pull only reloads the data; a newer version is offered in a banner (a big pull loads it too).
+  const pullRefresh = () => {
+    lookForUpdate();
+    return reload();
+  };
 
   return (
     <ThemedView style={styles.container}>
@@ -120,7 +121,7 @@ export function Screen({
       )}
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
         {title === undefined && header !== null && (
-          <View style={styles.header} onLayout={(e) => pull.setTop(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
+          <View style={styles.header} onLayout={(e) => setHeaderEnd(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
             {header === undefined ? <BalanceCard /> : header}
           </View>
         )}
@@ -135,9 +136,8 @@ export function Screen({
             Platform.OS === 'web' ? undefined : (
               <RefreshControl refreshing={refreshing} onRefresh={reload} tintColor={theme.textSecondary} />
             )
-          }
-          {...pull.handlers}>
-          <Animated.View style={[styles.moving, { opacity: fade, transform: [{ translateY: pull.offset }] }]}>
+          }>
+          <Animated.View ref={pageRef} style={[styles.moving, { opacity: fade }]}>
           {title !== undefined && (
             <View style={styles.largeTitle}>
               <ThemedText type="title" accessibilityRole="header" style={styles.flex}>
@@ -149,123 +149,11 @@ export function Screen({
           <Fragment key={pageKey}>{children}</Fragment>
           </Animated.View>
         </ScrollView>
-        {Platform.OS === 'web' && <PullIndicator offset={pull.offset} refreshing={refreshing} top={pull.top || insets.top} />}
+        {Platform.OS === 'web' && (
+          <WebPull scroll={scrollRef} content={pageRef} top={headerEnd || insets.top} onRefresh={pullRefresh} onReload={reloadApp} />
+        )}
       </SafeAreaView>
     </ThemedView>
-  );
-}
-
-/**
- * Pull-to-refresh for the web (RefreshControl does nothing there), built to stay smooth: the finger drives an
- * animated value, so nothing re-renders while you drag. Pull and let go to reload the data; pull further, past
- * the second notch, to reload the whole page.
- */
-function useWebPull(onRefresh: () => Promise<void> | void, onReloadPage: () => Promise<void> | void, refreshing: boolean) {
-  const offset = useRef(new Animated.Value(0)).current;
-  const [top, setTop] = useState(0);
-  const scrollY = useRef(0);
-  const start = useRef<{ x: number; y: number } | null>(null);
-  const dir = useRef<'down' | 'other' | null>(null);
-  const current = useRef(0);
-  const busy = useRef(false);
-
-  // Spring back once the refresh is over.
-  useEffect(() => {
-    if (!refreshing && busy.current) {
-      busy.current = false;
-      Animated.spring(offset, { toValue: 0, useNativeDriver: false, bounciness: 0, speed: 16 }).start();
-    }
-  }, [refreshing, offset]);
-
-  if (Platform.OS !== 'web') return { offset, top, setTop, handlers: {} };
-
-  const point = (e: GestureResponderEvent) => {
-    const t = e.nativeEvent.touches[0];
-    return t ? { x: t.pageX, y: t.pageY } : null;
-  };
-  const settle = (to: number) => Animated.spring(offset, { toValue: to, useNativeDriver: false, bounciness: 0, speed: 16 }).start();
-
-  return {
-    offset,
-    top,
-    setTop,
-    handlers: {
-      onScroll: (e: { nativeEvent: { contentOffset: { y: number } } }) => {
-        scrollY.current = e.nativeEvent.contentOffset.y;
-      },
-      scrollEventThrottle: 16,
-      onTouchStart: (e: GestureResponderEvent) => {
-        start.current = scrollY.current <= 0 && !busy.current ? point(e) : null;
-        dir.current = null;
-        current.current = 0;
-      },
-      onTouchMove: (e: GestureResponderEvent) => {
-        const p = point(e);
-        if (!start.current || !p) return;
-        const dx = p.x - start.current.x;
-        const dy = p.y - start.current.y;
-        // Decide once: a mostly-downward drag from the top is a pull; anything else (swiping a strip, scrolling) isn't.
-        if (!dir.current && Math.abs(dx) + Math.abs(dy) > 8) dir.current = dy > Math.abs(dx) && scrollY.current <= 0 ? 'down' : 'other';
-        if (dir.current !== 'down') return;
-        // Resistance: half the finger's travel, easing off towards the end.
-        const raw = Math.max(0, dy * 0.5);
-        const d = raw < PULL_DEEP ? raw : Math.min(PULL_MAX, PULL_DEEP + (raw - PULL_DEEP) * 0.4);
-        current.current = d;
-        offset.setValue(d);
-      },
-      onTouchEnd: () => {
-        const d = current.current;
-        start.current = null;
-        current.current = 0;
-        if (dir.current !== 'down') return;
-        dir.current = null;
-        if (refreshing) settle(0);
-        else if (d >= PULL_DEEP) {
-          busy.current = true;
-          settle(PULL_HOLD);
-          onReloadPage();
-        } else if (d >= PULL_TRIGGER) {
-          busy.current = true;
-          settle(PULL_HOLD);
-          onRefresh();
-        } else settle(0);
-      },
-    },
-  };
-}
-
-/** The pill above the content while pulling: arrow, then "let go to refresh", then "let go to reload the page". */
-function PullIndicator({ offset, refreshing, top }: { offset: Animated.Value; refreshing: boolean; top: number }) {
-  const theme = useTheme();
-  const [stage, setStage] = useState<0 | 1 | 2>(0);
-  // Only the pill re-renders, and only when the stage changes.
-  useEffect(() => {
-    const id = offset.addListener(({ value }) => {
-      const next = value >= PULL_DEEP ? 2 : value >= PULL_TRIGGER ? 1 : 0;
-      setStage((s) => (s === next ? s : next));
-    });
-    return () => offset.removeListener(id);
-  }, [offset]);
-
-  const opacity = offset.interpolate({ inputRange: [0, 24, PULL_MAX], outputRange: [0, 1, 1], extrapolate: 'clamp' });
-  const translateY = offset.interpolate({ inputRange: [0, PULL_MAX], outputRange: [-36, PULL_MAX - 44], extrapolate: 'clamp' });
-  const rotate = offset.interpolate({ inputRange: [0, PULL_TRIGGER], outputRange: ['0deg', '180deg'], extrapolate: 'clamp' });
-  const deep = stage === 2 && !refreshing;
-
-  return (
-    <Animated.View pointerEvents="none" style={[styles.pullWrap, { top, opacity, transform: [{ translateY }] }]}>
-      <View style={[styles.pullPill, { backgroundColor: deep ? theme.accent : theme.card, borderColor: theme.border }]}>
-        {refreshing ? (
-          <ActivityIndicator size="small" color={theme.textSecondary} />
-        ) : stage === 0 ? (
-          <Animated.Text style={[styles.arrow, { color: theme.textSecondary, transform: [{ rotate }] }]}>↓</Animated.Text>
-        ) : (
-          <ThemedText type="smallBold" style={{ color: deep ? theme.onAccent : theme.text }}>
-            {deep ? '↻ Let go to reload the whole page' : '↻ Let go to refresh · pull more to reload the page'}
-          </ThemedText>
-        )}
-      </View>
-    </Animated.View>
   );
 }
 
@@ -287,7 +175,4 @@ const styles = StyleSheet.create({
   deepHint: { position: 'absolute', left: 0, right: 0, zIndex: 10, alignItems: 'center' },
   deepPill: { borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   moving: { gap: Spacing.three },
-  pullWrap: { position: 'absolute', left: 0, right: 0, zIndex: 10, alignItems: 'center' },
-  pullPill: { minWidth: 40, height: 36, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: Spacing.three, alignItems: 'center', justifyContent: 'center' },
-  arrow: { fontSize: 18, fontWeight: 700 },
 });
