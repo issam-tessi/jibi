@@ -59,7 +59,10 @@ export default {
       return json(await box.sync(body));
     }
 
-    const claudeKey = pathname.match(/^\/mcp\/([0-9a-f]{64})$/)?.[1];
+    // Claude's key comes in the address (custom connectors) or as a bearer token (calling it as an API).
+    const bearer = pathname === '/mcp' ? (request.headers.get('Authorization')?.replace(/^Bearer /, '') ?? '') : null;
+    if (bearer !== null && !KEY.test(bearer)) return json({ error: 'Missing or invalid key' }, 401);
+    const claudeKey = bearer ?? pathname.match(/^\/mcp\/([0-9a-f]{64})$/)?.[1];
     if (claudeKey) {
       if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
       const box = mailbox(claudeKey);

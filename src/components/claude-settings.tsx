@@ -15,7 +15,7 @@ export function ClaudeSettings() {
   const { connection, applied, lastSync, error, connect, disconnect } = useClaude();
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'key' | 'address' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   async function onConnect() {
@@ -25,17 +25,18 @@ export function ClaudeSettings() {
     setBusy(false);
   }
 
-  async function onCopy() {
+  async function onCopy(what: 'key' | 'address') {
     if (!connection) return;
-    const ok = await Clipboard.setStringAsync(connection.claudeUrl).catch(() => false);
-    setCopied(ok);
+    const text = what === 'key' ? connection.claudeUrl.split('/').pop()! : connection.claudeUrl;
+    const ok = await Clipboard.setStringAsync(text).catch(() => false);
+    setCopied(ok ? what : null);
     setMessage(ok ? null : 'Couldn’t copy. Try again.');
   }
 
   async function onDisconnect() {
     if (!(await confirmAction('Disconnect Claude?', 'Claude can no longer read or change your smoking log, and edits still waiting are dropped. Your log stays as it is.', 'Disconnect'))) return;
     setBusy(true);
-    setCopied(false);
+    setCopied(null);
     const erased = await disconnect();
     setMessage(erased ? null : 'Disconnected, but the relay couldn’t be reached to erase its copy. It erases itself after 90 days.');
     setBusy(false);
@@ -56,10 +57,11 @@ export function ClaudeSettings() {
             <ThemedText type="small" style={{ color: error ? theme.expense : theme.income }}>
               {error ?? (lastSync ? `Connected · synced ${lastSync.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : 'Connecting…')}
             </ThemedText>
-            <Button title={copied ? 'Copied ✓' : 'Copy Claude’s address'} onPress={onCopy} />
+            <Button title={copied === 'key' ? 'Key copied ✓' : 'Copy key'} onPress={() => onCopy('key')} />
+            <Button title={copied === 'address' ? 'Address copied ✓' : 'Copy connector address'} variant="secondary" onPress={() => onCopy('address')} />
             <ThemedText type="small" themeColor="textSecondary">
-              Add it in Claude as a custom connector. Treat it like a password: anyone who has it can read and change your
-              smoking log.
+              Use the key where Claude asks for one in a secure form, or the address to add a custom connector. Treat both
+              like a password: anyone who has one can read and change your smoking log. Never paste them in a chat.
             </ThemedText>
             {applied.slice(0, 5).map((a) => (
               <View key={a.id} style={styles.edit}>

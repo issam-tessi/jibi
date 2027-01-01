@@ -13,8 +13,11 @@ Claude reads the copy and leaves edits through MCP tools.
 
    Or from a computer: `cd relay && npm install && npx wrangler deploy`.
 2. In the app: **Settings > Claude**, type the Worker's address (`jibi-relay.<account>.workers.dev`), **Connect**,
-   then **Copy Claude's address**.
-3. In Claude: **Customize > Connectors > Add custom connector**, paste it, no sign-in.
+   then copy what the next step needs.
+3. Give Claude access, either way:
+   - **Connector:** Customize > Connectors > Add custom connector, paste the **connector address**, no sign-in.
+   - **API** (e.g. a Claude Code session): save the **key** as a bearer credential for the Worker's host, then POST
+     JSON-RPC to `/mcp`, e.g. `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_smoking_log","arguments":{}}}`.
 
 ## What it holds
 
@@ -23,7 +26,7 @@ Claude reads the copy and leaves edits through MCP tools.
 
 ## Security
 
-- Claude's address contains its key: whoever has it can read and change the smoking log. To replace it, disconnect and
+- The connector address contains Claude's key: whoever has it can read and change the smoking log. To replace it, disconnect and
   connect again. Request logs are off for that reason.
 - That key is a one-way hash of the app's own key, so it can't be used to pose as the app.
 - Anyone who knows the Worker's address could open their own, separate mailbox on it. They can't see yours.
