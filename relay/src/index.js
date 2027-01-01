@@ -60,8 +60,9 @@ export default {
     }
 
     // Claude's key comes in the address (custom connectors) or as a bearer token (calling it as an API).
-    const bearer = pathname === '/mcp' ? (request.headers.get('Authorization')?.replace(/^Bearer /, '') ?? '') : null;
-    if (bearer !== null && !KEY.test(bearer)) return json({ error: 'Missing or invalid key' }, 401);
+    // People paste the whole address where the key belongs, so the key at its end counts too.
+    const bearer = pathname === '/mcp' ? (request.headers.get('Authorization')?.match(/(?:^|[\s/])([0-9a-f]{64})\s*$/)?.[1] ?? '') : null;
+    if (bearer === '') return json({ error: 'Missing or invalid key' }, 401);
     const claudeKey = bearer ?? pathname.match(/^\/mcp\/([0-9a-f]{64})$/)?.[1];
     if (claudeKey) {
       if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
