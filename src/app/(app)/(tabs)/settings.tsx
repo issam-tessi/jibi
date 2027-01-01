@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 
 import { CategorySettings } from '@/components/category-settings';
+import { ClaudeSettings } from '@/components/claude-settings';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, SectionTitle, Segmented } from '@/components/ui';
@@ -74,6 +75,8 @@ export default function SettingsScreen() {
       </Card>
 
       <PrivacySetting />
+
+      <ClaudeSettings />
 
       <SectionTitle title="Account" />
       <Card style={styles.section}>

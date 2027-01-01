@@ -3,6 +3,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Pro
 import type { Tables } from '@/lib/database.types';
 import { addDays, toISODate, today } from '@/lib/dates';
 import { db } from '@/lib/db';
+import { spreadOverDay } from '@/lib/smoke-times';
 import { useFinance } from '@/providers/finance-provider';
 
 export type CigPack = Tables<'cig_packs'>;
@@ -65,16 +66,6 @@ type CigaretteActions = {
   countLeft: (packId: string, left: number, day: string) => Promise<string | null>;
 };
 
-/** When smokes logged after the fact are placed: spread evenly from 09:00 to 23:30 (or until now, today). */
-function spread(day: string, n: number): string[] {
-  const [y, m, d] = day.split('-').map(Number);
-  const start = new Date(y, m - 1, d, 9, 0).getTime();
-  const end = Math.min(new Date(y, m - 1, d, 23, 30).getTime(), Date.now() - 60_000);
-  const from = Math.min(start, end - 60_000 * n);
-  const step = (end - from) / n;
-  return Array.from({ length: n }, (_, i) => new Date(from + step * (i + 0.5)).toISOString());
-}
-
 const Context = createContext<(CigaretteState & CigaretteActions) | null>(null);
 
 export function CigaretteProvider({ children }: PropsWithChildren) {
@@ -132,7 +123,7 @@ export function CigaretteProvider({ children }: PropsWithChildren) {
         if (diff > 0)
           return run(
             db.from('cig_smokes').insert(
-              spread(day, diff).map((smoked_at) => ({
+              spreadOverDay(day, diff).map((smoked_at) => ({
                 brand: source.brand,
                 smoked_at,
                 note: 'Logged later',
@@ -163,7 +154,7 @@ export function CigaretteProvider({ children }: PropsWithChildren) {
         if (missing <= 0) return missing === 0 ? null : 'That’s more than the pack had — log another pack instead.';
         return run(
           db.from('cig_smokes').insert(
-            spread(day, missing).map((smoked_at) => ({ brand: p.pack.brand, smoked_at, note: 'Logged later', pack_id: packId, from_stash: true }))
+            spreadOverDay(day, missing).map((smoked_at) => ({ brand: p.pack.brand, smoked_at, note: 'Logged later', pack_id: packId, from_stash: true }))
           )
         );
       },

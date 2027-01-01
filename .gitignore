@@ -46,3 +46,7 @@ example
 
 # Supabase CLI local cache
 supabase/.temp/
+
+# Cloudflare local state
+.wrangler/
+.dev.vars

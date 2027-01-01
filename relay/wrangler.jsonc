@@ -1,0 +1,9 @@
+{
+  "name": "jibi-relay",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  // Claude's address contains its key, so request logs stay off.
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "MAILBOX", "class_name": "Mailbox" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mailbox"] }]
+}

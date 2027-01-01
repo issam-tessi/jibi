@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { CigaretteProvider } from '@/providers/cigarette-provider';
+import { ClaudeProvider } from '@/providers/claude-provider';
 import { FinanceProvider } from '@/providers/finance-provider';
 import { GymProvider } from '@/providers/gym-provider';
 import { PanicProvider, usePanicActive } from '@/providers/panic-provider';
@@ -17,6 +18,7 @@ export default function AppLayout() {
     <FinanceProvider>
       <PlanProvider>
       <CigaretteProvider>
+      <ClaudeProvider>
       <PeopleProvider>
       <GymProvider>
       <PrayerProvider>
@@ -50,6 +52,7 @@ export default function AppLayout() {
       </PrayerProvider>
       </GymProvider>
       </PeopleProvider>
+      </ClaudeProvider>
       </CigaretteProvider>
       </PlanProvider>
     </FinanceProvider>
