@@ -32,6 +32,12 @@ export function formatMonth(year: number, month: number) {
   return new Date(year, month, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 }
 
+/** e.g. "30 Dec" */
+export function shortDay(isoDate: string) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
 /** "Today", "Yesterday", or e.g. "Mon 6 Oct". */
 export function formatDay(isoDate: string) {
   if (isoDate === today()) return 'Today';

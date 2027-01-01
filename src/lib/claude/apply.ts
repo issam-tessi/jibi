@@ -435,6 +435,15 @@ const TOOLS: Record<string, Tool> = {
     },
   },
   // Like in the app: payments that settled the bill keep their link.
+  set_month_start: {
+    areas: only('money'),
+    run: async (d, a) => {
+      await d.runAsync(
+        'INSERT INTO month_starts (month, starts_on, asked_on) VALUES (?, ?, ?) ON CONFLICT (month) DO UPDATE SET starts_on = excluded.starts_on, asked_on = excluded.asked_on',
+        [a.month, a.starts_on, toISODate(new Date())]
+      );
+    },
+  },
   delete_bill: { areas: only('money'), run: async (d, a) => update(d, 'bills', (await bill(d, a.bill)).id, { active: 0 }, 'That bill no longer exists.') },
 
   add_person: {

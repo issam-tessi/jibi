@@ -279,6 +279,13 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['bills']['Insert']>;
         Relationships: [];
       };
+      // On-device only: when a money month starts, if not on its 1st ('YYYY-MM', 'YYYY-MM-DD').
+      month_starts: {
+        Row: { month: string; starts_on: string; asked_on: string | null };
+        Insert: { month: string; starts_on: string; asked_on?: string | null };
+        Update: Partial<Database['public']['Tables']['month_starts']['Insert']>;
+        Relationships: [];
+      };
       prayer_logs: {
         Row: { id: string; user_id: string; day: string; prayer: PrayerName; status: PrayerStatus; logged_at: string };
         Insert: { id?: string; user_id?: string; day: string; prayer: PrayerName; status: PrayerStatus; logged_at?: string };

@@ -1,11 +1,12 @@
 import type { Area } from '@/lib/claude/areas';
 import { allBrands } from '@/lib/cigarettes';
 import type { ExerciseKind, PlanSet } from '@/lib/database.types';
-import { addDays, monthRange, toISODate, today } from '@/lib/dates';
+import { addDays, toISODate, today } from '@/lib/dates';
 import { db, type DbResult } from '@/lib/db';
 import { ALL_EXERCISES, kindOf, planOf, type SetData } from '@/lib/exercises';
 import { DEFAULT_CURRENCY, minorDigits } from '@/lib/money';
-import { buildMonthPlan } from '@/lib/plan';
+import { keyOf } from '@/lib/periods';
+import { buildMonthPlan, planSince } from '@/lib/plan';
 import { setFromRow } from '@/lib/workouts';
 import { displayCategory } from '@/providers/finance-provider';
 import { packsLeft } from '@/providers/cigarette-provider';
@@ -73,13 +74,13 @@ async function smoking() {
 async function money(shared: Area[]) {
   const since = addDays(today(), -MONEY_DAYS);
   const now = new Date();
-  const month = monthRange(now.getFullYear(), now.getMonth());
+  const starts = await rows(db.from('month_starts').select('*'));
   const [balances, categories, entries, bills, txs] = await Promise.all([
     rows(db.from('account_balances').select('*')),
     rows(db.from('categories').select('*').order('created_at')),
     rows(db.from('entries').select('*').gte('occurred_on', since).order('occurred_on', { ascending: false }).order('created_at', { ascending: false }).limit(3000)),
     rows(db.from('bills').select('*').order('due_day')),
-    rows(db.from('transactions').select('*').gte('occurred_on', month.from).lt('occurred_on', month.to)),
+    rows(db.from('transactions').select('*').gte('occurred_on', planSince(starts, now))),
   ]);
   const currency = balances[0]?.currency ?? DEFAULT_CURRENCY;
   const units = (minor: number) => minor / 10 ** minorDigits(currency);
@@ -89,6 +90,7 @@ async function money(shared: Area[]) {
 
   const plan = buildMonthPlan({
     now,
+    starts,
     available: balanceOf('card') + balanceOf('cash'),
     bills,
     payments: txs
@@ -116,7 +118,9 @@ async function money(shared: Area[]) {
       })
     ),
     plan: {
-      month: month.from.slice(0, 7),
+      month: keyOf(plan),
+      starts: plan.from,
+      ends: plan.last,
       days_left: plan.daysLeft,
       card_and_cash: units(plan.available),
       bills_still_due: units(plan.billsDue),

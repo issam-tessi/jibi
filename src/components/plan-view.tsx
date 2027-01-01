@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Line, Polyline } from 'react-native-svg';
 
+import { MonthStartAsk, MonthStartRow } from '@/components/month-start';
 import { ThemedText } from '@/components/themed-text';
 import { Card, SectionTitle } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { addDays, formatDay } from '@/lib/dates';
+import { addDays, formatDay, shortDay } from '@/lib/dates';
 import { wholeUnits } from '@/lib/money';
 import { ordinal, type BillStatus, type MonthPlan } from '@/lib/plan';
 import { useFinance } from '@/providers/finance-provider';
@@ -23,6 +24,7 @@ export function PlanView() {
 
   return (
     <>
+      <MonthStartAsk />
       <Outlook plan={plan} fmt={fmt} />
       <Pace plan={plan} fmt={fmt} />
       <Bills plan={plan} fmt={fmt} />
@@ -109,6 +111,7 @@ function Outlook({ plan, fmt }: { plan: MonthPlan; fmt: Fmt }) {
         <Row label="🧾 Payments still due" value={plan.billsDue ? `−${fmt(plan.billsDue)}` : fmt(0)} />
         <Row label="Free to spend" value={fmt(plan.freeToSpend)} bold />
       </View>
+      <MonthStartRow />
     </Card>
   );
 }
@@ -123,9 +126,9 @@ function Pace({ plan, fmt }: { plan: MonthPlan; fmt: Fmt }) {
   let advice: string;
   if (plan.spent === 0) advice = 'No everyday spending yet this month.';
   else if (endShort)
-    advice = `At this pace you run out before the ${ordinal(plan.days)}. Keep it under ${fmt(wholeUnits(plan.perDay, balances.currency))} a day to finish at 0.`;
+    advice = `At this pace you run out before the ${ordinal(Number(plan.last.slice(8)))}. Keep it under ${fmt(wholeUnits(plan.perDay, balances.currency))} a day to finish at 0.`;
   else if (over) advice = `You’re spending more than ${fmt(wholeUnits(plan.perDay, balances.currency))} a day, but you should still finish above 0.`;
-  else advice = `You’re on track. At this pace about ${fmt(plan.projectedEnd)} is left on the ${ordinal(plan.days)}.`;
+  else advice = `You’re on track. At this pace about ${fmt(plan.projectedEnd)} is left on the ${ordinal(Number(plan.last.slice(8)))}.`;
 
   return (
     <>
@@ -134,12 +137,17 @@ function Pace({ plan, fmt }: { plan: MonthPlan; fmt: Fmt }) {
         <View style={styles.tiles}>
           <Tile label="Spent so far" value={fmt(plan.spent)} />
           <Tile label="A day on average" value={fmt(wholeUnits(Math.round(plan.dailyAverage), balances.currency))} />
-          <Tile label={`Left on the ${ordinal(plan.days)}`} value={fmt(plan.projectedEnd)} color={endShort ? theme.expense : undefined} />
+          <Tile label={`Left on the ${ordinal(Number(plan.last.slice(8)))}`} value={fmt(plan.projectedEnd)} color={endShort ? theme.expense : undefined} />
         </View>
         <BalanceChart plan={plan} fmt={fmt} />
         <ThemedText type="small" style={{ color: tone }}>
           {advice}
         </ThemedText>
+        {plan.bigSpent > 0 && (
+          <ThemedText type="small" themeColor="textSecondary">
+            {fmt(plan.bigSpent)} of it went on big one-off payments. They’re left out of the daily average.
+          </ThemedText>
+        )}
         <ThemedText type="small" themeColor="textMuted">
           Everyday spending only: planned payments and moves between pots aren’t counted in the pace. Money you’ll receive later isn’t
           known yet.
@@ -194,15 +202,15 @@ function BalanceChart({ plan, fmt }: { plan: MonthPlan; fmt: Fmt }) {
       </View>
       <View style={styles.chartLabels}>
         <ThemedText type="small" themeColor="textMuted">
-          1
+          {shortDay(plan.from)}
         </ThemedText>
         <ThemedText type="small" themeColor="textMuted">
-          {plan.days}
+          {shortDay(plan.last)}
         </ThemedText>
         {width > 0 && (
           <ThemedText
             type="small"
-            style={[styles.todayLabel, { color: theme.accent, left: Math.min(Math.max(x(todayIdx) - 20, 16), width - 56) }]}>
+            style={[styles.todayLabel, { color: theme.accent, left: Math.min(Math.max(x(todayIdx) - 20, 52), width - 92) }]}>
             today
           </ThemedText>
         )}
@@ -232,7 +240,7 @@ function Bills({ plan, fmt }: { plan: MonthPlan; fmt: Fmt }) {
           </ThemedText>
         )}
         {plan.bills.map((s) => (
-          <BillRow key={s.bill.id} status={s} fmt={fmt} />
+          <BillRow key={`${s.bill.id}-${s.due}`} status={s} fmt={fmt} />
         ))}
       </Card>
     </>

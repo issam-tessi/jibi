@@ -1,9 +1,10 @@
 import { createContext, use, useCallback, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
 
 import type { Tables } from '@/lib/database.types';
-import { monthRange } from '@/lib/dates';
+import { toISODate } from '@/lib/dates';
 import { db } from '@/lib/db';
-import { buildMonthPlan, type Bill, type MonthPayment, type MonthPlan } from '@/lib/plan';
+import { keyOf, startQuestion, type Month, type MonthStart, type StartQuestion } from '@/lib/periods';
+import { buildMonthPlan, planSince, type Bill, type MonthPayment, type MonthPlan } from '@/lib/plan';
 import { useFinance } from '@/providers/finance-provider';
 
 export type BillDraft = Pick<Bill, 'name' | 'amount_cents' | 'due_day' | 'pot' | 'category_id' | 'repeat' | 'once_month'>;
@@ -11,6 +12,12 @@ export type BillDraft = Pick<Bill, 'name' | 'amount_cents' | 'due_day' | 'pot' |
 type PlanContext = {
   bills: Bill[];
   plan: MonthPlan | null;
+  /** Months that don't start on their 1st. */
+  starts: MonthStart[];
+  /** Money that came in just before a month, to ask whether that month starts with it. */
+  question: StartQuestion | null;
+  /** `askedOn`: money received up to this day won't be asked about again. */
+  setMonthStart: (month: Month, startsOn: string, askedOn: string) => Promise<string | null>;
   refresh: () => Promise<void>;
   saveBill: (draft: BillDraft, id?: string) => Promise<string | null>;
   deleteBill: (id: string) => Promise<string | null>;
@@ -23,17 +30,19 @@ export function PlanProvider({ children }: PropsWithChildren) {
   const finance = useFinance();
   const [bills, setBills] = useState<Bill[]>([]);
   const [payments, setPayments] = useState<MonthPayment[]>([]);
+  const [starts, setStarts] = useState<MonthStart[]>([]);
   const [now, setNow] = useState(() => new Date());
 
   const refresh = useCallback(async () => {
     const at = new Date();
-    const { from, to } = monthRange(at.getFullYear(), at.getMonth());
+    const startRows = (await db.from('month_starts').select('*')).data ?? [];
     const [billRows, accounts, txs] = await Promise.all([
       db.from('bills').select('*').order('due_day'),
       db.from('accounts').select('id, kind'),
-      db.from('transactions').select('*').gte('occurred_on', from).lt('occurred_on', to),
+      db.from('transactions').select('*').gte('occurred_on', planSince(startRows, at)),
     ]);
     const kindOf = new Map((accounts.data ?? []).map((a) => [a.id, a.kind]));
+    setStarts(startRows);
     setBills(billRows.data ?? []);
     setPayments(
       ((txs.data ?? []) as Tables<'transactions'>[])
@@ -51,15 +60,27 @@ export function PlanProvider({ children }: PropsWithChildren) {
 
   const available = finance.balances.card + finance.balances.cash;
   const plan = useMemo(
-    () => (finance.loading ? null : buildMonthPlan({ now, available, bills, payments })),
-    [finance.loading, now, available, bills, payments]
+    () => (finance.loading ? null : buildMonthPlan({ now, available, bills, payments, starts })),
+    [finance.loading, now, available, bills, payments, starts]
+  );
+  const question = useMemo(
+    () => startQuestion(starts, toISODate(now), payments.filter((p) => p.kind === 'income' && !p.personId)),
+    [starts, now, payments]
   );
 
   const value = useMemo<PlanContext>(
     () => ({
       bills,
       plan,
+      starts,
+      question,
       refresh,
+      setMonthStart: async (month, startsOn, askedOn) => {
+        const row = { month: keyOf(month), starts_on: startsOn, asked_on: askedOn };
+        const { error } = await db.from('month_starts').upsert(row, { onConflict: 'month' });
+        if (!error) await refresh();
+        return error?.message ?? null;
+      },
       saveBill: async (draft, id) => {
         const row = { ...draft, name: draft.name.trim(), once_month: draft.repeat === 'once' ? draft.once_month : null };
         const { error } = id ? await db.from('bills').update(row).eq('id', id) : await db.from('bills').insert(row);
@@ -73,7 +94,7 @@ export function PlanProvider({ children }: PropsWithChildren) {
         return error?.message ?? null;
       },
     }),
-    [bills, plan, refresh]
+    [bills, plan, starts, question, refresh]
   );
 
   return <Context value={value}>{children}</Context>;

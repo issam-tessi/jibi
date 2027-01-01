@@ -11,7 +11,9 @@ import { useTheme } from '@/hooks/use-theme';
 import { confirmAction } from '@/lib/confirm';
 import type { BillRepeat } from '@/lib/database.types';
 import { amountPlaceholder, parseAmount, toAmountInput } from '@/lib/money';
-import { monthKey, ordinal, type Bill } from '@/lib/plan';
+import { today } from '@/lib/dates';
+import { keyOf, monthAt, shiftMonth } from '@/lib/periods';
+import { ordinal, type Bill } from '@/lib/plan';
 import { useFinance } from '@/providers/finance-provider';
 import { usePlan } from '@/providers/plan-provider';
 
@@ -39,12 +41,13 @@ export default function BillScreen() {
 function BillForm({ bill }: { bill: Bill | null }) {
   const theme = useTheme();
   const { categories, balances } = useFinance();
-  const { saveBill, deleteBill } = usePlan();
+  const { saveBill, deleteBill, starts } = usePlan();
   const currency = balances.currency;
 
   const now = new Date();
-  const thisMonth = monthKey(now);
-  const nextMonth = monthKey(new Date(now.getFullYear(), now.getMonth() + 1, 1));
+  const current = monthAt(starts, today());
+  const thisMonth = keyOf(current);
+  const nextMonth = keyOf(shiftMonth(current, 1));
   const [name, setName] = useState(bill?.name ?? '');
   const [amount, setAmount] = useState(bill ? toAmountInput(bill.amount_cents, currency) : '');
   const [dueDay, setDueDay] = useState(bill?.due_day ?? now.getDate());

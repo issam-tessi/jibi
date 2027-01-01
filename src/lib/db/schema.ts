@@ -425,7 +425,16 @@ const V11 = `
   );
 `;
 
-export const MIGRATIONS = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11];
+// V12: months that start early, with the money that came in for them. asked_on: the day already asked about.
+const V12 = `
+  CREATE TABLE month_starts (
+    month TEXT PRIMARY KEY,
+    starts_on TEXT NOT NULL,
+    asked_on TEXT
+  );
+`;
+
+export const MIGRATIONS = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /** Starting point for a brand-new profile (same as the old Supabase sign-up trigger). */

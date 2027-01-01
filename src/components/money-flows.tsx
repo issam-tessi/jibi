@@ -9,7 +9,8 @@ import { CategoryPalette, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useCategoryColor, useTheme } from '@/hooks/use-theme';
 import type { AccountKind, Database } from '@/lib/database.types';
-import { formatDay, monthRange, toISODate, today } from '@/lib/dates';
+import { addDays, formatDay, today } from '@/lib/dates';
+import { dayLabel, daysBetween } from '@/lib/periods';
 import { useMoneyFormat } from '@/providers/privacy-provider';
 import { POTS, potIcon, potLabel, transferIcon, transferTitle } from '@/lib/pots';
 import { db } from '@/lib/db';
@@ -21,7 +22,7 @@ type Leg = { kind: ViewRow['kind']; amount_cents: number; occurred_on: string; a
 type Ledger = { start: number; added: number; movedIn: number; movedOut: number; spent: number; end: number };
 
 /** "Where did the money go" for one month: balance over time, per-pot ledger, and moves between pots. */
-export function MoneyFlows({ year, month, monthRows }: { year: number; month: number; monthRows: ViewRow[] }) {
+export function MoneyFlows({ from, to, monthRows }: { from: string; to: string; monthRows: ViewRow[] }) {
   const theme = useTheme();
   const scheme = useColorScheme();
   const palette = CategoryPalette[scheme === 'dark' ? 'dark' : 'light'];
@@ -30,14 +31,13 @@ export function MoneyFlows({ year, month, monthRows }: { year: number; month: nu
   const fmt = useMoneyFormat(balances.currency);
   const [legs, setLegs] = useState<Leg[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
-  const { from, to } = monthRange(year, month);
 
   // Every transaction leg up to the end of the month: needed for opening balances and daily running totals.
   useEffect(() => {
     let cancelled = false;
     db
       .from('transactions')
-      .select('kind, amount_cents, occurred_on, account:accounts(kind)')
+      .select('account_id, kind, amount_cents, occurred_on, account:accounts(kind)')
       .lt('occurred_on', to)
       .then(({ data }) => !cancelled && setLegs((data as Leg[] | null) ?? []));
     return () => {
@@ -50,8 +50,7 @@ export function MoneyFlows({ year, month, monthRows }: { year: number; month: nu
       POTS.map((p) => [p.value, { start: 0, added: 0, movedIn: 0, movedOut: 0, spent: 0, end: 0 }])
     ) as Record<AccountKind, Ledger>;
 
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const lastDay = Math.min(daysInMonth, from.slice(0, 7) === today().slice(0, 7) ? new Date().getDate() : daysInMonth);
+    const lastDay = Math.min(daysBetween(from, to), daysBetween(from, today()) + 1);
     const dailyDelta = Array.from({ length: lastDay }, () => ({ spendable: 0, savings: 0 }));
 
     for (const leg of legs) {
@@ -68,7 +67,7 @@ export function MoneyFlows({ year, month, monthRows }: { year: number; month: nu
       else if (v > 0) l.movedIn += v;
       else l.movedOut -= v;
 
-      const dayIndex = Number(leg.occurred_on.slice(8, 10)) - 1;
+      const dayIndex = daysBetween(from, leg.occurred_on);
       if (dayIndex < lastDay) {
         if (pot === 'savings') dailyDelta[dayIndex].savings += v;
         else dailyDelta[dayIndex].spendable += v;
@@ -109,10 +108,10 @@ export function MoneyFlows({ year, month, monthRows }: { year: number; month: nu
       moves: [...moves.values()].sort((a, b) => b.total - a.total),
       lastDay,
     };
-  }, [legs, monthRows, from, year, month]);
+  }, [legs, monthRows, from, to]);
 
-  const xLabels = flow.spendableSeries.map((_, i) => (i === 0 || (i + 1) % 5 === 0 ? String(i + 1) : null));
-  const selectedDate = selected != null ? toISODate(new Date(year, month, selected + 1)) : null;
+  const xLabels = flow.spendableSeries.map((_, i) => dayLabel(from, i));
+  const selectedDate = selected != null ? addDays(from, selected) : null;
   const headerIndex = selected ?? flow.spendableSeries.length - 1;
 
   const diagram = useMemo(() => {

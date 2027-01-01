@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { DayGroup } from '@/components/day-group';
 import { EntryRow } from '@/components/entry-row';
 import { MonthCalendar } from '@/components/month-calendar';
+import { MonthStartAsk } from '@/components/month-start';
 import { PlanSummary } from '@/components/plan-view';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
@@ -13,11 +14,13 @@ import { Card, SectionTitle, Segmented } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Database } from '@/lib/database.types';
-import { addDays, formatDay, formatMonth, formatWeek, monthRange, today, weekStart } from '@/lib/dates';
+import { addDays, formatDay, formatMonth, formatWeek, today, weekStart } from '@/lib/dates';
+import { monthAt, periodOf, shiftMonth } from '@/lib/periods';
 import { minorDigits } from '@/lib/money';
 import { useMoneyFormat } from '@/providers/privacy-provider';
 import { db } from '@/lib/db';
 import { useFinance, type Entry } from '@/providers/finance-provider';
+import { usePlan } from '@/providers/plan-provider';
 import { usePreferences, type HomeView } from '@/providers/preferences-provider';
 import { isIncome, isSpending } from '@/lib/people';
 
@@ -35,13 +38,14 @@ export default function HomeScreen() {
   const openEntry = (e: Entry) => router.push({ pathname: '/edit/[id]', params: { id: e.id } });
 
   // Date range for the selected view.
-  const [y, m] = anchor.split('-').map(Number);
+  const { starts } = usePlan();
+  const month = monthAt(starts, anchor);
   const range =
     view === 'day'
       ? { from: anchor, to: addDays(anchor, 1) }
       : view === 'week'
         ? { from: weekStart(anchor, startsOn), to: addDays(weekStart(anchor, startsOn), 7) }
-        : monthRange(y, m - 1);
+        : periodOf(starts, month);
 
   useEffect(() => {
     if (view === 'recent') return;
@@ -69,11 +73,11 @@ export default function HomeScreen() {
   function step(direction: -1 | 1) {
     if (view === 'day') setAnchor(addDays(anchor, direction));
     else if (view === 'week') setAnchor(addDays(anchor, 7 * direction));
-    else setAnchor(monthRange(y, m - 1 + direction).from);
+    else setAnchor(periodOf(starts, shiftMonth(month, direction)).from);
   }
   const atPresent = range.to > today();
   const navLabel =
-    view === 'day' ? formatDay(anchor) : view === 'week' ? formatWeek(weekStart(anchor, startsOn)) : formatMonth(y, m - 1);
+    view === 'day' ? formatDay(anchor) : view === 'week' ? formatWeek(weekStart(anchor, startsOn)) : formatMonth(month.year, month.month);
 
   return (
     <Screen>
@@ -83,6 +87,7 @@ export default function HomeScreen() {
         <ActionButton type="transfer" icon="⇄" label="Move" />
       </View>
 
+      <MonthStartAsk />
       <PlanSummary />
 
       <PeopleStrip />
@@ -197,8 +202,8 @@ export default function HomeScreen() {
           <PeriodSummary entries={rangeEntries} fmt={fmt} />
           <Card>
             <MonthCalendar
-              year={y}
-              month={m - 1}
+              from={range.from}
+              to={range.to}
               spentByDay={spentByDay(rangeEntries)}
               formatCompact={(v) => String(Math.round(v / 10 ** minorDigits(balances.currency)))}
               onSelectDay={(iso) => {

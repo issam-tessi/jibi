@@ -331,7 +331,7 @@ reader(
   'get_money',
   'Read money',
   'money',
-  'Balances of the three pots (card, cash, savings), the month plan (free to spend, bills), and entries in a date range with totals per category. Defaults to this month so far; goes back one year. Entries with a person are loans, repayments or chip-ins: they move a pot but aren’t spending or income.',
+  'Balances of the three pots (card, cash, savings), the month plan (free to spend, bills), and entries in a date range with totals per category. Defaults to this month so far (plan.starts says when it began); goes back one year. Entries with a person are loans, repayments or chip-ins: they move a pot but aren’t spending or income.',
   {
     ...RANGE,
     category: { ...CATEGORY, description: 'Only this category and its subcategories, or "none" for payments still to sort' },
@@ -339,7 +339,7 @@ reader(
     include_categories: flag('Also list every category with its id'),
   },
   (d, args, s) => {
-    const r = range(s, args, (to) => `${to.slice(0, 7)}-01`, d.since);
+    const r = range(s, args, (to) => (d.plan.starts && to >= d.plan.starts ? d.plan.starts : `${to.slice(0, 7)}-01`), d.since);
     let entries = d.entries.filter((e) => r.has(e.date));
     if (args.category === 'none') entries = entries.filter((e) => e.type === 'payment' && !e.category && !e.person);
     else if (args.category) {
@@ -483,6 +483,21 @@ editor('delete_bill', 'Remove a planned bill', 'money', 'Takes a bill off the pl
   const b = bill(s, a.bill);
   return [{ bill: b.id }, `Remove bill ${b.name}`];
 }, DESTROYS);
+
+editor(
+  'set_month_start',
+  'Set when a month starts',
+  'money',
+  'Makes a money month start early, on the day the money for it came in (a salary on the 30th), so that money and what was paid with it count in that month. The month before ends the day before. Ask the person; never assume it from an amount.',
+  obj({ month: { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$', description: 'YYYY-MM, the month that starts' }, date: { ...DAY, description: 'From the 16th of the month before to the 1st (the 1st is the normal start)' } }, ['month', 'date']),
+  (s, a) => {
+    if (!s.areas.money.plan.starts) refuse('The app is an older version. Ask the person to close My GTA fully and open it again.');
+    const date = day(s, a.date);
+    const first = `${a.month}-01`;
+    if (date > first || date < `${shift(first, -1).slice(0, 7)}-16`) refuse('A month can start between the 16th of the month before and its own 1st.');
+    return [{ month: a.month, starts_on: date }, `Start ${a.month} on ${date}`];
+  }
+);
 
 // ---- People ------------------------------------------------------------------------------------------
 

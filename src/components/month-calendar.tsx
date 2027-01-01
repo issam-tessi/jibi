@@ -4,7 +4,8 @@ import { ThemedText } from '@/components/themed-text';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { usePreferences } from '@/providers/preferences-provider';
-import { toISODate, today } from '@/lib/dates';
+import { addDays, today } from '@/lib/dates';
+import { daysBetween } from '@/lib/periods';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']; // Sunday first, like Date#getDay
 // Sequential blue ramp (light -> dark) for "how much was spent that day".
@@ -15,14 +16,15 @@ const RAMP = {
 
 /** Month grid (week start from Settings). Each day shows how much was spent, tinted by amount; tap a day to open it. */
 export function MonthCalendar({
-  year,
-  month,
+  from,
+  to,
   spentByDay,
   onSelectDay,
   formatCompact,
 }: {
-  year: number;
-  month: number;
+  /** First day, and the day after the last. */
+  from: string;
+  to: string;
   spentByDay: Map<string, number>;
   onSelectDay: (iso: string) => void;
   formatCompact: (v: number) => string;
@@ -32,14 +34,14 @@ export function MonthCalendar({
   const { weekStart } = usePreferences();
   const ramp = RAMP[scheme === 'dark' ? 'dark' : 'light'];
   const todayIso = today();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const offset = (new Date(year, month, 1).getDay() + 7 - weekStart) % 7;
+  const [y, m, d] = from.split('-').map(Number);
+  const offset = (new Date(y, m - 1, d).getDay() + 7 - weekStart) % 7;
   const weekdays = [...WEEKDAYS.slice(weekStart), ...WEEKDAYS.slice(0, weekStart)];
   const max = Math.max(...spentByDay.values(), 1);
 
   const cells: (string | null)[] = [
     ...Array.from({ length: offset }, () => null),
-    ...Array.from({ length: daysInMonth }, (_, i) => toISODate(new Date(year, month, i + 1))),
+    ...Array.from({ length: daysBetween(from, to) }, (_, i) => addDays(from, i)),
   ];
   while (cells.length % 7) cells.push(null);
 

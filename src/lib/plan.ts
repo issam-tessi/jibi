@@ -2,12 +2,13 @@
 // Everything is in minor units (millimes for TND). Pure functions, so the screens stay simple.
 
 import type { Tables } from '@/lib/database.types';
+import { addDays, toISODate } from '@/lib/dates';
+import { daysBetween, keyOf, monthAt, periodOf, shiftMonth, type MonthStart } from '@/lib/periods';
 
 export type Bill = Tables<'bills'>;
 /** A month as 'YYYY-MM'. */
 export type MonthKey = string;
 
-export const monthKey = (d: Date): MonthKey => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 export const daysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
 
 /** The bill's due date in a month ('YYYY-MM-DD'); the 31st falls back to the month's last day. */
@@ -30,7 +31,10 @@ export type MonthPlan = {
   year: number;
   month: number;
   today: string;
-  /** Day of the month today (1-based) and days in the month. */
+  /** First and last day of the month (it can start before the 1st). */
+  from: string;
+  last: string;
+  /** How far into the month today is (1-based) and its length. */
   day: number;
   days: number;
   /** Days left including today. */
@@ -48,48 +52,77 @@ export type MonthPlan = {
   spentToday: number;
   /** Today's share as it was this morning: what's spent today doesn't shrink it. */
   todayBudget: number;
-  /** Day-to-day spending this month, bills excluded. */
+  /** Spending this month, bills excluded. */
   spent: number;
+  /** The part of it in big one-off payments: they say nothing about the pace, so they're left out of it. */
+  bigSpent: number;
   dailyAverage: number;
   /** Day-to-day spending still expected at the current pace (after today). */
   expectedSpending: number;
   /** Card + cash left on the last day at this pace, after the bills. */
   projectedEnd: number;
-  /** Card + cash at the end of each day so far, then projected to month end (index 0 = the 1st). */
+  /** Card + cash at the end of each day so far, then projected to month end (index 0 = the first day). */
   balanceByDay: { value: number; projected: boolean }[];
 };
 
+/** A single payment above this share of the month's money isn't everyday spending (rent, helping someone out...). */
+const BIG_SHARE = 0.05;
+
+/** The first day whose movements the plan needs: the month before matters for bills it left unpaid. */
+export const planSince = (starts: MonthStart[], now: Date) => periodOf(starts, shiftMonth(monthAt(starts, toISODate(now)), -1)).from;
+
 /**
- * Builds the month plan from the current card + cash balance and this month's card/cash movements.
+ * Builds the month plan from the current card + cash balance and the card/cash movements since `planSince`.
  * `payments` holds signed amounts (negative = money out) on card or cash, transfers included.
  */
 export function buildMonthPlan({
   now,
   available,
   bills,
-  payments,
+  payments: movements,
+  starts,
 }: {
   now: Date;
   available: number;
   bills: Bill[];
   payments: MonthPayment[];
+  starts: MonthStart[];
 }): MonthPlan {
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const key = monthKey(now);
-  const days = daysInMonth(year, month);
-  const day = now.getDate();
-  const todayIso = `${key}-${String(day).padStart(2, '0')}`;
+  const todayIso = toISODate(now);
+  const current = monthAt(starts, todayIso);
+  const { year, month } = current;
+  const { from, to } = periodOf(starts, current);
+  const days = daysBetween(from, to);
+  const day = daysBetween(from, todayIso) + 1;
   const daysLeft = days - day + 1;
+  const payments = movements.filter((p) => p.day >= from && p.day < to);
 
-  // Bills: what's been paid toward each one this month.
-  const statuses: BillStatus[] = billsForMonth(bills, key)
-    .map((bill) => {
-      const paid = payments.filter((p) => p.billId === bill.id && p.amount < 0).reduce((s, p) => s - p.amount, 0);
-      const due = dueDate(bill, year, month);
-      const state: BillStatus['state'] = paid >= bill.amount_cents ? 'paid' : due < todayIso ? 'late' : 'due';
-      return { bill, due, paid, state };
-    })
+  // Bills: what's been paid toward each one this month. When the month started early, last month's bills that
+  // fall due after that day and weren't paid come along, and payments settle them first.
+  const paidIn = (rows: MonthPayment[], id: string) => rows.filter((p) => p.billId === id && p.amount < 0).reduce((t, p) => t - p.amount, 0);
+  const status = (bill: Bill, due: string, paid: number): BillStatus => ({
+    bill,
+    due,
+    paid,
+    state: paid >= bill.amount_cents ? 'paid' : due < todayIso ? 'late' : 'due',
+  });
+  const previous = shiftMonth(current, -1);
+  const earlier = movements.filter((p) => p.day < from);
+  const settled = new Map<string, number>();
+  const carried = billsForMonth(bills, keyOf(previous)).flatMap((bill) => {
+    const due = dueDate(bill, previous.year, previous.month);
+    const before = paidIn(earlier, bill.id);
+    if (due < from || before >= bill.amount_cents || toISODate(new Date(bill.created_at)) > due) return [];
+    const now = Math.min(bill.amount_cents - before, paidIn(payments, bill.id));
+    settled.set(bill.id, now);
+    return [status(bill, due, before + now)];
+  });
+  const statuses: BillStatus[] = [
+    ...carried,
+    ...billsForMonth(bills, keyOf(current)).map((bill) =>
+      status(bill, dueDate(bill, year, month), paidIn(payments, bill.id) - (settled.get(bill.id) ?? 0))
+    ),
+  ]
     .sort((a, b) => (a.state === 'paid' ? 1 : 0) - (b.state === 'paid' ? 1 : 0) || a.due.localeCompare(b.due));
   const remaining = (s: BillStatus) => Math.max(0, s.bill.amount_cents - s.paid);
   const billsDue = statuses.reduce((s, b) => s + remaining(b), 0);
@@ -100,7 +133,11 @@ export function buildMonthPlan({
   // Pace: everyday payments only (bill payments and moves between pots don't count).
   const everyday = payments.filter((p) => p.kind === 'expense' && !p.billId && !p.personId);
   const spent = everyday.reduce((s, p) => s - p.amount, 0);
-  const dailyAverage = spent / day;
+  const income = payments.filter((p) => p.kind === 'income').reduce((s, p) => s + p.amount, 0);
+  const opening = available - payments.reduce((s, p) => s + p.amount, 0);
+  const big = Math.max(0, opening + income) * BIG_SHARE;
+  const bigSpent = everyday.filter((p) => -p.amount > big).reduce((s, p) => s - p.amount, 0);
+  const dailyAverage = (spent - bigSpent) / day;
   const spentToday = everyday.filter((p) => p.day === todayIso).reduce((s, p) => s - p.amount, 0);
   const todayBudget = Math.max(0, Math.floor((freeToSpend + spentToday) / daysLeft));
   const expectedSpending = Math.round(dailyAverage * (days - day));
@@ -109,12 +146,10 @@ export function buildMonthPlan({
   // Balance curve: work back from today's card + cash to the start of the month, then forward.
   // Every card/cash movement counts here (a move to savings lowers it, card -> cash nets to zero).
   const net = (iso: string) => payments.filter((p) => p.day === iso).reduce((s, p) => s + p.amount, 0);
-  const isoOf = (d: number) => `${key}-${String(d).padStart(2, '0')}`;
-  let start = available;
-  for (let d = 1; d <= day; d++) start -= net(isoOf(d));
+  const isoOf = (d: number) => addDays(from, d - 1);
 
   const balanceByDay: MonthPlan['balanceByDay'] = [];
-  let running = start;
+  let running = opening;
   for (let d = 1; d <= day; d++) {
     running += net(isoOf(d));
     balanceByDay.push({ value: running, projected: false });
@@ -133,6 +168,8 @@ export function buildMonthPlan({
     year,
     month,
     today: todayIso,
+    from,
+    last: addDays(to, -1),
     day,
     days,
     daysLeft,
@@ -144,6 +181,7 @@ export function buildMonthPlan({
     spentToday,
     todayBudget,
     spent,
+    bigSpent,
     dailyAverage,
     expectedSpending,
     projectedEnd,

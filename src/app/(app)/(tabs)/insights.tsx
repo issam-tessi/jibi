@@ -13,14 +13,15 @@ import { Card, Segmented } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useCategoryColor, useTheme } from '@/hooks/use-theme';
 import type { Database } from '@/lib/database.types';
-import { formatDay, formatMonth, monthRange, toISODate, today } from '@/lib/dates';
+import { addDays, formatDay, formatMonth, shortDay, today } from '@/lib/dates';
+import { dayLabel, daysBetween, keyOf, monthAt, periodOf, shiftMonth, type Month } from '@/lib/periods';
+import { usePlan } from '@/providers/plan-provider';
 import { useMoneyFormat, usePrivacy } from '@/providers/privacy-provider';
 import { db } from '@/lib/db';
 import { rootCategoryId, subcategoriesOf, topCategories, useFinance } from '@/providers/finance-provider';
 
 type ViewRow = Database['public']['Views']['entries']['Row'];
 type Mode = 'plan' | 'days' | 'months' | 'flows';
-type Month = { year: number; month: number };
 type Slice = { key: string; name: string; icon: string; color: string; value: number; subs?: { key: string; name: string; value: number }[] };
 
 const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -56,8 +57,9 @@ function InsightsContent() {
   const { categories, balances, activity, withCategories } = useFinance();
   const fmt = useMoneyFormat(balances.currency);
 
-  const now = new Date();
-  const thisMonth: Month = { year: now.getFullYear(), month: now.getMonth() };
+  const { starts } = usePlan();
+  const todayIso = today();
+  const thisMonth = monthAt(starts, todayIso);
   const params = useLocalSearchParams<{ view?: string; at?: string }>();
   const [mode, setMode] = useState<Mode>(params.view === 'plan' ? 'plan' : 'days');
   // A link to ?view=plan&at=<time> (Money's plan card, the quick menu) opens Plan even if Insights is already open.
@@ -66,22 +68,25 @@ function InsightsContent() {
     setLinkSeen(params.at);
     if (params.view === 'plan') setMode('plan');
   }
-  const [cursor, setCursor] = useState<Month>(thisMonth);
+  // Null follows the current month.
+  const [picked, setPicked] = useState<Month | null>(null);
+  const cursor = picked ?? thisMonth;
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [monthRows, setMonthRows] = useState<ViewRow[]>([]);
   const [prevRows, setPrevRows] = useState<ViewRow[]>([]);
   const [yearRows, setYearRows] = useState<Pick<ViewRow, 'amount_cents' | 'occurred_on'>[]>([]);
 
-  const { from, to } = monthRange(cursor.year, cursor.month);
-  const yearFrom = monthRange(thisMonth.year, thisMonth.month - 11).from;
+  const { from, to } = periodOf(starts, cursor);
+  const yearFrom = periodOf(starts, shiftMonth(thisMonth, -11)).from;
   const isCurrentMonth = cursor.year === thisMonth.year && cursor.month === thisMonth.month;
-  const prev = shift(cursor, -1);
-  const prevRange = monthRange(prev.year, prev.month);
+  const prev = shiftMonth(cursor, -1);
+  const prevRange = periodOf(starts, prev);
+  const daysElapsed = daysBetween(from, isCurrentMonth ? addDays(todayIso, 1) : to);
   // The current month is compared with last month up to the same day, so it isn't always "less".
-  const prevUntil = isCurrentMonth
-    ? toISODate(new Date(prev.year, prev.month, Math.min(now.getDate(), new Date(prev.year, prev.month + 1, 0).getDate()) + 1))
-    : prevRange.to;
+  const shifted = !from.endsWith('-01') || !to.endsWith('-01');
+  const sameDay = addDays(prevRange.from, daysElapsed);
+  const prevUntil = isCurrentMonth && sameDay < prevRange.to ? sameDay : prevRange.to;
 
   // Refetch when the month changes or any entry is added/edited (activity changes).
   useEffect(() => {
@@ -193,41 +198,34 @@ function InsightsContent() {
   }, [monthRows, categories, colorFor, theme]);
 
   // ---- Days chart ---------------------------------------------------------------
-  const dayBars: Bar[] = useMemo(() => {
-    const daysInMonth = new Date(cursor.year, cursor.month + 1, 0).getDate();
-    const todayIso = today();
-    return Array.from({ length: daysInMonth }, (_, i) => {
-      const iso = toISODate(new Date(cursor.year, cursor.month, i + 1));
-      const day = i + 1;
-      return {
-        key: iso,
-        value: stats.byDay.get(iso) ?? 0,
-        label: day === 1 || day % 5 === 0 ? String(day) : undefined,
-        disabled: iso > todayIso,
-      };
-    });
-  }, [cursor, stats.byDay]);
-  const daysElapsed = isCurrentMonth ? now.getDate() : dayBars.length;
+  const dayBars: Bar[] = useMemo(
+    () =>
+      Array.from({ length: daysBetween(from, to) }, (_, i) => {
+        const iso = addDays(from, i);
+        return { key: iso, value: stats.byDay.get(iso) ?? 0, label: dayLabel(from, i) ?? undefined, disabled: iso > todayIso };
+      }),
+    [from, to, todayIso, stats.byDay]
+  );
   const dailyAverage = daysElapsed ? Math.round(stats.spent / daysElapsed) : 0;
 
   // ---- Months chart -------------------------------------------------------------
   const monthBars: Bar[] = (() => {
     const totals = new Map<string, number>();
     for (const r of yearRows) {
-      const key = r.occurred_on.slice(0, 7);
+      const key = keyOf(monthAt(starts, r.occurred_on));
       totals.set(key, (totals.get(key) ?? 0) + Math.abs(r.amount_cents));
     }
     return Array.from({ length: 12 }, (_, i) => {
-      const d = new Date(thisMonth.year, thisMonth.month - 11 + i, 1);
-      const key = toISODate(d).slice(0, 7);
-      return { key, value: totals.get(key) ?? 0, label: MONTH_LETTERS[d.getMonth()] };
+      const m = shiftMonth(thisMonth, i - 11);
+      const key = keyOf(m);
+      return { key, value: totals.get(key) ?? 0, label: MONTH_LETTERS[m.month] };
     });
   })();
   const monthsWithSpending = monthBars.filter((b) => b.value > 0);
   const monthlyAverage = monthsWithSpending.length
     ? Math.round(monthsWithSpending.reduce((s, b) => s + b.value, 0) / monthsWithSpending.length)
     : 0;
-  const cursorKey = toISODate(new Date(cursor.year, cursor.month, 1)).slice(0, 7);
+  const cursorKey = keyOf(cursor);
 
   // ---- Chart header: shows hovered/selected bar, else the period total ------------
   const focusKey = hovered ?? (mode === 'days' ? selectedDay : cursorKey);
@@ -246,7 +244,7 @@ function InsightsContent() {
   const sortedShare = stats.spent ? Math.round(((stats.spent - stats.unsorted) / stats.spent) * 100) : 100;
 
   function goToMonth(next: Month) {
-    setCursor(next);
+    setPicked(keyOf(next) === keyOf(thisMonth) ? null : next);
     setSelectedDay(null);
   }
 
@@ -281,16 +279,22 @@ function InsightsContent() {
 
       {mode !== 'months' && (
         <View style={styles.monthRow}>
-          <MonthArrow label="‹" onPress={() => goToMonth(shift(cursor, -1))} />
+          <MonthArrow label="‹" onPress={() => goToMonth(shiftMonth(cursor, -1))} />
           <ThemedText type="smallBold" style={styles.monthLabel}>
             {formatMonth(cursor.year, cursor.month)}
+            {shifted && (
+              <ThemedText type="small" themeColor="textSecondary">
+                {'\n'}
+                {shortDay(from)} – {shortDay(addDays(to, -1))}
+              </ThemedText>
+            )}
           </ThemedText>
-          <MonthArrow label="›" disabled={isCurrentMonth} onPress={() => goToMonth(shift(cursor, 1))} />
+          <MonthArrow label="›" disabled={isCurrentMonth} onPress={() => goToMonth(shiftMonth(cursor, 1))} />
         </View>
       )}
 
       {mode === 'flows' ? (
-        <MoneyFlows year={cursor.year} month={cursor.month} monthRows={monthRows} />
+        <MoneyFlows from={from} to={to} monthRows={monthRows} />
       ) : (
       <>
       <Card style={styles.chartCard}>
@@ -418,13 +422,14 @@ function InsightsContent() {
         </ThemedText>
       )}
       <TopPayments monthRows={monthRows} />
-      <WeekdayPattern monthRows={monthRows} year={cursor.year} month={cursor.month} lastDay={daysElapsed} format={fmt} />
+      <WeekdayPattern monthRows={monthRows} from={from} lastDay={daysElapsed} format={fmt} />
       <PeopleMonth from={from} to={to} format={fmt} />
       <CigarettesMonth
         monthRows={monthRows}
         from={from}
         to={to}
         prevFrom={prevRange.from}
+        prevUntil={prevUntil}
         daysElapsed={daysElapsed}
         isCurrentMonth={isCurrentMonth}
         format={fmt}
@@ -433,11 +438,6 @@ function InsightsContent() {
       )}
     </Screen>
   );
-}
-
-function shift({ year, month }: Month, delta: number): Month {
-  const d = new Date(year, month + delta, 1);
-  return { year: d.getFullYear(), month: d.getMonth() };
 }
 
 function MonthArrow({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {

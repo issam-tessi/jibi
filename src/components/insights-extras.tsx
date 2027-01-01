@@ -75,19 +75,20 @@ export function TopPayments({ monthRows }: { monthRows: ViewRow[] }) {
 
 const WEEKDAYS = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
 
-export function WeekdayPattern({ monthRows, year, month, lastDay, format }: { monthRows: ViewRow[]; year: number; month: number; lastDay: number; format: (v: number) => string }) {
+export function WeekdayPattern({ monthRows, from, lastDay, format }: { monthRows: ViewRow[]; from: string; lastDay: number; format: (v: number) => string }) {
   const theme = useTheme();
   const bars = useMemo(() => {
     const total = Array(7).fill(0);
     const days = Array(7).fill(0);
-    for (let d = 1; d <= lastDay; d++) days[(new Date(year, month, d).getDay() + 6) % 7] += 1;
+    const [fy, fm, fd] = from.split('-').map(Number);
+    for (let i = 0; i < lastDay; i++) days[(new Date(fy, fm - 1, fd + i).getDay() + 6) % 7] += 1;
     for (const r of monthRows) {
       if (!isSpending(r)) continue;
       const [y, m, d] = r.occurred_on.split('-').map(Number);
       total[(new Date(y, m - 1, d).getDay() + 6) % 7] -= r.amount_cents;
     }
     return total.map((t, i) => ({ key: `wd${i}`, value: days[i] ? Math.round(t / days[i]) : 0, label: WEEKDAYS[i][0] })) as Bar[];
-  }, [monthRows, year, month, lastDay]);
+  }, [monthRows, from, lastDay]);
   const best = bars.reduce((a, b) => (b.value > a.value ? b : a), bars[0]);
   if (!best.value) return null;
   const idx = Number(best.key.slice(2));
@@ -187,6 +188,7 @@ export function CigarettesMonth({
   from,
   to,
   prevFrom,
+  prevUntil,
   daysElapsed,
   isCurrentMonth,
   format,
@@ -195,6 +197,8 @@ export function CigarettesMonth({
   from: string;
   to: string;
   prevFrom: string;
+  /** Last month is compared up to (not including) this day. */
+  prevUntil: string;
   daysElapsed: number;
   isCurrentMonth: boolean;
   format: (v: number) => string;
@@ -220,14 +224,13 @@ export function CigarettesMonth({
   }, [from, to, prevFrom, activity]);
 
   const start = iso(from);
-  const day = new Date().getDate();
+  const until = iso(prevUntil);
   const thisMonth = rows.filter((r) => r.smoked_at >= start);
   const smoked = thisMonth.filter((r) => !r.given_item).length;
   const given = thisMonth.length - smoked;
   // Last month, up to the same day when this is the current month.
   const prev = rows.filter((r) => {
-    if (r.smoked_at >= start || r.given_item) return false;
-    return !isCurrentMonth || new Date(r.smoked_at).getDate() <= day;
+    return r.smoked_at < start && r.smoked_at < until && !r.given_item;
   }).length;
   const spent = monthRows
     .filter((r) => isSpending(r) && isCigaretteCategory(categories.find((c) => c.id === rootCategoryId(categories, r.category_id))))
