@@ -661,8 +661,8 @@ const MEAL_KIND = oneOf(['breakfast', 'lunch', 'dinner', 'snack']);
 export const MEAL_ICONS = `
   couscous fish-couscous makrouna carbonara pasta lasagna rice-plate kafteji ojja lablabi brik tajine mloukhia stew chorba omelette
   breakfast stuffed-veg protein-bowl mixed-salad salad paella curry ramen sushi dumplings grilled-chicken chicken-fries schnitzel steak
-  steak-fries skewers merguez meatballs grilled-fish fried-calamari shrimp ham fricasse mlawi sandwich burger pizza fries hot-dog pita
-  burrito taco popcorn baguette toast toast-spread flatbread croissant pancakes waffle egg fried-egg cheese butter oats yogurt honey
+  steak-fries skewers merguez meatballs grilled-fish fried-calamari shrimp ham mini-pate fricasse mlawi sandwich burger pizza fries hot-dog
+  pita burrito taco popcorn baguette toast toast-spread flatbread croissant pancakes waffle egg fried-egg cheese butter oats yogurt honey
   makroudh cake cupcake cookie doughnut chocolate candy ice-cream soft-ice flan sugar espresso cappuccino iced-coffee mint-tea tea water
   juice soda energy-drink milk milk-drink protein-shake hot-chocolate beer wine mocktail fruit-salad dates red-apple banana orange
   strawberry grapes watermelon melon peach pear mango pineapple kiwi cherries lemon avocado tomato cucumber carrot broccoli pepper eggplant

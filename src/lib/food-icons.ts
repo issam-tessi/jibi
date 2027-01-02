@@ -50,6 +50,7 @@ const LIST: Record<string, [string, string, number, string, string?][]> = {
     ['ham', 'Ham', 1, 'bacon ham jambon salami charcuterie turkey-ham', 'jambon dinde'],
   ],
   'Sandwiches and fast food': [
+    ['mini-pate', 'Savoury pastry', 2, 'pastie feuillete friand', 'mini pate|puff pastry|petits fours|mini quiche|mini feuillete|pate tunisien|pate sale|savoury pastry'],
     ['fricasse', 'Fricassé', 2, 'fricasse fricassee fricasser', 'sandwich tunisien'],
     ['mlawi', 'Mlawi', 2, 'mlawi malawi mlewi chapati chappati shawarma chawarma kebab doner libanais tacos wrap', 'makloub maqloub|durum'],
     ['sandwich', 'Sandwich', 2, 'sandwich sandwiches panini club casse-croute', 'casse croute'],
@@ -182,6 +183,7 @@ function tokens(name: string) {
       skip = false;
     } else if (NOT.has(raw)) skip = true;
     else if (raw === 'thé' || raw === 'thés') out.push({ word: 'tea', side });
+    else if (/^pâtés?$/.test(raw)) out.push({ word: 'pastie', side }); // not “pâtes”
     else if (SKIP.has(raw)) continue;
     else if (skip) skip = false;
     else out.push({ word: stem(raw), side });

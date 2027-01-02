@@ -11,6 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { addDays, today, toISODate } from '@/lib/dates';
+import { between, dayRange, standing } from '@/lib/food';
 import { brandById } from '@/lib/cigarettes';
 import type { PrayerName } from '@/lib/database.types';
 import { PRAYERS, cityById, prayerTimes } from '@/lib/prayer-times';
@@ -85,12 +86,13 @@ export default function QuickMenu() {
   );
 }
 
-/** Food: what's left of today's calories. */
+/** Food: about what you've eaten today, and the room left. */
 function FoodBlock() {
   const { meals, profile } = useFood();
-  const eaten = meals.filter((m) => dayOfMeal(m) === today()).reduce((s, m) => s + m.kcal, 0);
-  const left = profile ? profile.kcal - eaten : 0;
-  const detail = !profile ? (eaten ? `${eaten} kcal today` : 'Calories and meals') : left >= 0 ? `${eaten} of ${profile.kcal} kcal · ${left} left` : `${eaten} kcal · ${-left} over your goal`;
+  const eaten = meals.filter((m) => dayOfMeal(m) === today());
+  const { low, high } = dayRange(eaten);
+  const sofar = eaten.length ? `${between(low, high)} kcal` : 'Nothing yet';
+  const detail = profile ? `${sofar} · ${standing(eaten.reduce((s, m) => s + m.kcal, 0), profile.kcal, true).toLowerCase()}` : eaten.length ? `${sofar} today` : 'Calories and meals';
   return <Block slim color="#1F7A35" emoji="🥗" title="Food" detail={detail} onPress={() => openTab({ pathname: '/health', params: { section: 'food', at: String(Date.now()) } })} />;
 }
 

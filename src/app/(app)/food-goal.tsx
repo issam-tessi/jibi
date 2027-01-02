@@ -7,7 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, Input, SectionTitle, Segmented } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { ACTIVITIES, GOALS, targetFor, withMacros, type Body, type FoodProfile } from '@/lib/food';
+import { ACTIVITIES, between, GOALS, targetFor, withMacros, zoneOf, type Body, type FoodProfile } from '@/lib/food';
 import { useFood } from '@/providers/food-provider';
 
 const toNumber = (text: string) => Number(text.replace(',', '.')) || 0;
@@ -78,11 +78,11 @@ function GoalForm({ profile }: { profile: FoodProfile | null }) {
       {target && worked && (
         <Card style={styles.card}>
           <ThemedText style={styles.kcal}>
-            {target.kcal}
+            {between(zoneOf(target.kcal).low, zoneOf(target.kcal).high)}
             <ThemedText themeColor="textSecondary"> kcal a day</ThemedText>
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            Protein {target.protein} g · Carbs {target.carbs} g · Fat {target.fat} g
+            Your zone, around {target.kcal}. Protein ~{target.protein} g · Carbs ~{target.carbs} g · Fat ~{target.fat} g
           </ThemedText>
           <Input placeholder="Or your own number" value={own} onChangeText={setOwn} keyboardType="number-pad" maxLength={4} accessibilityLabel="Your own calories" />
           <ThemedText type="small" themeColor="textMuted">

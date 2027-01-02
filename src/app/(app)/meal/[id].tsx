@@ -11,7 +11,7 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmAction } from '@/lib/confirm';
 import { toISODate, today } from '@/lib/dates';
-import { kindOfHour, MEAL_KINDS, scale, total, type FoodItem, type Meal, type MealKind } from '@/lib/food';
+import { kcalRange, kindOfHour, MEAL_KINDS, roundly, scale, total, type FoodItem, type Meal, type MealKind } from '@/lib/food';
 import { iconOf } from '@/lib/food-icons';
 import { useFood } from '@/providers/food-provider';
 
@@ -65,6 +65,12 @@ function MealForm({ meal, day: startDay }: { meal?: Meal; day: string }) {
   const base = itemized ? total(items) : { kcal: Math.round(toNumber(typed.kcal)), protein: toNumber(typed.protein), carbs: toNumber(typed.carbs), fat: toNumber(typed.fat) };
   const sum = scale(base, portion);
   const changed = !!meal && (sum.kcal !== meal.kcal || sum.protein !== meal.protein || sum.carbs !== meal.carbs || sum.fat !== meal.fat);
+  // The uncertainty of an estimate shrinks or grows with the portion. Calories typed over it are yours, and exact.
+  const ratio = meal ? sum.kcal / Math.max(1, meal.kcal) : 1;
+  const estimate =
+    meal?.kcal_low != null && meal.kcal_high != null && (itemized || !changed)
+      ? { kcal: sum.kcal, kcal_low: Math.round(meal.kcal_low * ratio), kcal_high: Math.round(meal.kcal_high * ratio) }
+      : null;
 
   function setAmount(index: number, text: string) {
     setGrams(grams.map((g, i) => (i === index ? text : g)));
@@ -83,9 +89,6 @@ function MealForm({ meal, day: startDay }: { meal?: Meal; day: string }) {
     const [y, m, d] = day.split('-').map(Number);
     const when = new Date(y, m - 1, d, Math.floor(minutes / 60), minutes % 60);
     if (when.getTime() > Date.now() + 60_000) return setError('That time hasn’t happened yet.');
-    // The uncertainty of an estimate shrinks or grows with the portion.
-    const ratio = meal ? sum.kcal / Math.max(1, meal.kcal) : 1;
-    const scaled = (v: number | null | undefined) => (v == null ? null : Math.round(v * ratio));
     setBusy(true);
     const err = await saveMeal(
       {
@@ -93,8 +96,8 @@ function MealForm({ meal, day: startDay }: { meal?: Meal; day: string }) {
         kind,
         name: name.trim(),
         ...sum,
-        kcal_low: itemized ? scaled(meal?.kcal_low) : changed ? null : (meal?.kcal_low ?? null),
-        kcal_high: itemized ? scaled(meal?.kcal_high) : changed ? null : (meal?.kcal_high ?? null),
+        kcal_low: estimate?.kcal_low ?? null,
+        kcal_high: estimate?.kcal_high ?? null,
         items: items.filter((i) => i.grams > 0).map((i) => ({ ...scale(i, portion), grams: Math.round(i.grams * portion) })),
         note: meal?.note ?? null,
         icon,
@@ -134,17 +137,17 @@ function MealForm({ meal, day: startDay }: { meal?: Meal; day: string }) {
       )}
       <Input placeholder="What did you eat?" value={name} onChangeText={setName} maxLength={80} autoFocus={!meal} accessibilityLabel="Meal name" />
 
-      <View style={styles.sum} accessible accessibilityLabel={`${sum.kcal} calories`}>
+      <View style={styles.sum} accessible accessibilityLabel={estimate ? `${kcalRange(estimate)} calories` : `${sum.kcal} calories`}>
         <ThemedText style={styles.kcal}>
-          {sum.kcal}
+          {estimate ? kcalRange(estimate) : sum.kcal}
           <ThemedText themeColor="textSecondary"> kcal</ThemedText>
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           Protein {Math.round(sum.protein)} g · Carbs {Math.round(sum.carbs)} g · Fat {Math.round(sum.fat)} g
         </ThemedText>
-        {meal?.kcal_low != null && meal.kcal_high != null && !changed && (
+        {estimate && (
           <ThemedText type="small" themeColor="textMuted">
-            Estimate, likely between {meal.kcal_low} and {meal.kcal_high}
+            Best guess: about {roundly(sum.kcal)}
           </ThemedText>
         )}
       </View>
@@ -183,7 +186,7 @@ function MealForm({ meal, day: startDay }: { meal?: Meal; day: string }) {
                 <View style={styles.flex}>
                   <ThemedText type="smallBold">{it.name}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {it.kcal} kcal · P {Math.round(it.protein)} · C {Math.round(it.carbs)} · F {Math.round(it.fat)}
+                    ~{roundly(it.kcal) || it.kcal} kcal · P {Math.round(it.protein)} · C {Math.round(it.carbs)} · F {Math.round(it.fat)}
                   </ThemedText>
                 </View>
                 <View style={styles.amount}>

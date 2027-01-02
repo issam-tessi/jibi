@@ -39,6 +39,33 @@ export function likelyRange(meals: Pick<Meal, 'kcal' | 'kcal_low' | 'kcal_high'>
   return high - low >= 20 ? { low, high } : null;
 }
 
+/** Estimates are shown rounded, so they don't look more exact than they are: to 10, and to 50 from 1 000 up. */
+export const roundly = (v: number) => (Math.abs(v) >= 1000 ? Math.round(v / 50) * 50 : Math.round(v / 10) * 10);
+const digits = (v: number) => String(v).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
+/** “250–450”, or “~150” when there is no range or it rounds away. Tiny amounts keep their number. */
+export function between(low: number, high: number) {
+  const round = Math.max(Math.abs(low), Math.abs(high)) >= 1000 ? (v: number) => Math.round(v / 50) * 50 : (v: number) => Math.round(v / 10) * 10;
+  const [a, b] = high < 30 ? [low, high] : [round(low), round(high)];
+  return a === b ? `~${digits(a)}` : `${digits(a)}–${digits(b)}`;
+}
+export const kcalRange = (m: Pick<Meal, 'kcal' | 'kcal_low' | 'kcal_high'>, by = 1) =>
+  between(Math.round((m.kcal_low ?? m.kcal) * by), Math.round((m.kcal_high ?? m.kcal) * by));
+export const dayRange = (meals: Pick<Meal, 'kcal' | 'kcal_low' | 'kcal_high'>[]) => {
+  const sum = meals.reduce((s, m) => s + m.kcal, 0);
+  return likelyRange(meals) ?? { low: sum, high: sum };
+};
+
+/** The goal as a zone to land in: 5% either side, in steps of 50. */
+export const zoneOf = (kcal: number) => ({ low: Math.round((kcal * 0.95) / 50) * 50, high: Math.round((kcal * 1.05) / 50) * 50 });
+/** Where a day stands against the zone, in words; judged by the best guess. */
+export function standing(kcal: number, goal: number, isToday: boolean) {
+  const zone = zoneOf(goal);
+  if (kcal > zone.high) return `About ${digits(roundly(kcal - zone.high))} above your zone`;
+  if (kcal >= zone.low) return 'In your zone';
+  if (!isToday) return `About ${digits(roundly(zone.low - kcal))} under your zone`;
+  return `Room for ${between(zone.low - kcal, zone.high - kcal)} more`;
+}
+
 export const ACTIVITIES: { id: Body['activity']; label: string; hint: string; factor: number }[] = [
   { id: 'low', label: 'Mostly sitting', hint: 'Desk work, little walking', factor: 1.2 },
   { id: 'light', label: 'Light', hint: 'Gym 1–3 times a week', factor: 1.375 },

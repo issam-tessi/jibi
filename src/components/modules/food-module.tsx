@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
 
 import { BarChart } from '@/components/bar-chart';
 import { DateStepper } from '@/components/entry-form';
@@ -11,7 +10,7 @@ import { Button, Card, SectionTitle } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { addDays, today } from '@/lib/dates';
-import { kindOfHour, likelyRange, MEAL_KINDS, total, type FoodProfile, type Macros, type Meal } from '@/lib/food';
+import { between, dayRange, kcalRange, kindOfHour, MEAL_KINDS, roundly, standing, total, zoneOf, type FoodProfile, type Macros, type Meal } from '@/lib/food';
 import { iconOf } from '@/lib/food-icons';
 import { useClaude } from '@/providers/claude-provider';
 import { dayOfMeal, useFood } from '@/providers/food-provider';
@@ -47,76 +46,70 @@ export function FoodModule() {
 function DayCard({ meals, profile, isToday }: { meals: Meal[]; profile: FoodProfile | null; isToday: boolean }) {
   const theme = useTheme();
   const sum = total(meals);
-  const range = likelyRange(meals);
-  const left = profile ? profile.kcal - sum.kcal : 0;
-  const r = 52;
-  const c = 2 * Math.PI * r;
-  const progress = profile ? Math.min(1, sum.kcal / profile.kcal) : 0;
+  const { low, high } = dayRange(meals);
+  const zone = profile && zoneOf(profile.kcal);
+  const eaten = meals.length ? between(low, high) : '0';
+  const status = profile && standing(sum.kcal, profile.kcal, isToday);
   return (
     <View style={[styles.hero, { backgroundColor: theme.hero }]}>
       <View
-        style={styles.heroTop}
         accessible
-        accessibilityLabel={`${sum.kcal} calories eaten${profile ? `, ${left >= 0 ? `${left} left` : `${-left} over`} of ${profile.kcal}` : ''}`}>
-        <View style={styles.ring}>
-          <Svg width={120} height={120} viewBox="0 0 120 120">
-            <Circle cx="60" cy="60" r={r} stroke="rgba(255,255,255,0.15)" strokeWidth="10" fill="none" />
-            {progress > 0 && (
-              <Circle
-                cx="60"
-                cy="60"
-                r={r}
-                stroke={left < 0 ? '#FF9F1C' : '#3ddc84'}
-                strokeWidth="10"
-                fill="none"
-                strokeLinecap="round"
-                strokeDasharray={`${c * progress} ${c}`}
-                transform="rotate(-90 60 60)"
-              />
-            )}
-          </Svg>
-          <View style={styles.ringText} pointerEvents="none">
-            <ThemedText style={[styles.big, { color: theme.heroText }]}>{num(sum.kcal)}</ThemedText>
-            <ThemedText type="small" style={{ color: theme.heroTextSecondary }}>
-              kcal
-            </ThemedText>
-          </View>
-        </View>
-        <View style={styles.flex}>
-          {profile ? (
-            <>
-              <ThemedText type="headline" style={{ color: theme.heroText }}>
-                {left >= 0 ? `${num(left)} left` : `${num(-left)} over`}
-              </ThemedText>
-              <ThemedText type="small" style={{ color: theme.heroTextSecondary }}>
-                {isToday ? 'Goal today' : 'Goal'}: {num(profile.kcal)} kcal
-              </ThemedText>
-            </>
-          ) : (
+        accessibilityLabel={`Eaten: ${eaten.replace('–', ' to ')} calories.${zone ? ` Your zone: ${zone.low} to ${zone.high}. ${status}.` : ''}`}
+        style={styles.heroTop}>
+        <ThemedText type="small" style={{ color: theme.heroTextSecondary }}>
+          {isToday ? 'Eaten today' : 'Eaten'}
+        </ThemedText>
+        <ThemedText style={[styles.big, { color: theme.heroText }]}>
+          {eaten}
+          <ThemedText style={{ color: theme.heroTextSecondary }}> kcal</ThemedText>
+        </ThemedText>
+        {zone && (
+          <>
+            <ZoneBar low={low} high={high} zone={zone} />
             <ThemedText type="headline" style={{ color: theme.heroText }}>
-              No goal yet
+              {status}
             </ThemedText>
-          )}
-          {range && (
             <ThemedText type="small" style={{ color: theme.heroTextSecondary }}>
-              Likely {num(range.low)}–{num(range.high)}
+              <ThemedText type="small" style={styles.zoneText}>
+                ▌
+              </ThemedText>
+              Your zone: {between(zone.low, zone.high)} a day
             </ThemedText>
-          )}
-          <Pressable onPress={openGoal} accessibilityRole="button" style={styles.goalLink}>
-            <ThemedText type="smallBold" style={styles.heroLink}>
-              {profile ? 'Change goal ›' : 'Work out my goal ›'}
-            </ThemedText>
-          </Pressable>
-        </View>
+          </>
+        )}
       </View>
       <View style={styles.macros}>
         <MacroBar label="Protein" value={sum.protein} goal={profile?.protein} color="#FF5C9A" />
         <MacroBar label="Carbs" value={sum.carbs} goal={profile?.carbs} color="#FFD23F" />
         <MacroBar label="Fat" value={sum.fat} goal={profile?.fat} color="#2EC4D6" />
       </View>
+      <Pressable onPress={openGoal} accessibilityRole="button" style={styles.goalLink}>
+        <ThemedText type="smallBold" style={styles.heroLink}>
+          {profile ? 'Change goal ›' : 'Work out my goal ›'}
+        </ThemedText>
+      </Pressable>
     </View>
   );
 }
+
+/** Solid up to what you've surely eaten, faded up to what it may be, with the zone to land in marked behind. */
+function ZoneBar({ low, high, zone }: { low: number; high: number; zone: { low: number; high: number } }) {
+  const max = Math.max(zone.high * 1.15, high * 1.05);
+  const at = (v: number) => `${(v / max) * 100}%` as const;
+  const color = low > zone.high ? '#FF9F1C' : '#FFFFFF';
+  return (
+    <View style={styles.bar}>
+      <View style={[styles.zone, { left: at(zone.low), width: at(zone.high - zone.low) }]} />
+      <View style={styles.barTrack}>
+        <View style={[styles.maybe, { width: at(high), backgroundColor: color }]} />
+        <View style={[styles.sure, { width: at(low), backgroundColor: color }]} />
+      </View>
+    </View>
+  );
+}
+
+/** Grams to the nearest 5; small amounts to the gram. */
+const near = (v: number) => (v < 10 ? Math.round(v) : Math.round(v / 5) * 5);
 
 function MacroBar({ label, value, goal, color }: { label: string; value: number; goal?: number; color: string }) {
   const theme = useTheme();
@@ -126,8 +119,8 @@ function MacroBar({ label, value, goal, color }: { label: string; value: number;
         {label}
       </ThemedText>
       <ThemedText type="smallBold" style={{ color: theme.heroText }}>
-        {Math.round(value)}
-        {goal ? ` / ${goal}` : ''} g
+        {value >= 1 ? `~${near(value)}` : 0}
+        {goal ? ` / ${near(goal)}` : ''} g
       </ThemedText>
       <View style={styles.track}>
         <View style={[styles.fill, { backgroundColor: color, width: `${goal ? Math.min(100, (value / goal) * 100) : 0}%` }]} />
@@ -200,7 +193,7 @@ function MealRow({ meal }: { meal: Meal }) {
     <Pressable
       onPress={() => router.push({ pathname: '/meal/[id]', params: { id: meal.id } })}
       accessibilityRole="button"
-      accessibilityLabel={`${meal.name}, ${meal.kcal} calories. Open`}
+      accessibilityLabel={`${meal.name}, ${kcalRange(meal)} calories. Open`}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       <FoodIcon id={iconOf(meal)} size={40} />
       <View style={styles.flex}>
@@ -208,19 +201,18 @@ function MealRow({ meal }: { meal: Meal }) {
           {meal.name}
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-          {MEAL_KINDS.find((k) => k.id === meal.kind)?.label} {timeOf(meal.eaten_at)} · {macroLine(meal)}
+          {MEAL_KINDS.find((k) => k.id === meal.kind)?.label} {timeOf(meal.eaten_at)} · ~{near(meal.protein)} g protein
         </ThemedText>
       </View>
       <View style={styles.right}>
-        <ThemedText type="smallBold">{num(meal.kcal)}</ThemedText>
+        <ThemedText type="smallBold">{kcalRange(meal)}</ThemedText>
         <ThemedText type="small" themeColor="textMuted">
-          {meal.kcal_low != null && meal.kcal_high != null ? `${num(meal.kcal_low)}–${num(meal.kcal_high)}` : 'kcal'}
+          kcal
         </ThemedText>
       </View>
     </Pressable>
   );
 }
-const macroLine = (m: Macros) => `P ${Math.round(m.protein)} · C ${Math.round(m.carbs)} · F ${Math.round(m.fat)} g`;
 
 /** Meals eaten more than once, one tap to log again. */
 function Usuals({ meals, day }: { meals: Meal[]; day: string }) {
@@ -256,13 +248,13 @@ function Usuals({ meals, day }: { meals: Meal[]; day: string }) {
             key={meal.id}
             onPress={() => again(meal)}
             accessibilityRole="button"
-            accessibilityLabel={`Log ${meal.name} again, ${meal.kcal} calories`}
+            accessibilityLabel={`Log ${meal.name} again, ${kcalRange(meal)} calories`}
             style={({ pressed }) => [styles.usual, { backgroundColor: theme.card }, pressed && styles.pressed]}>
             <FoodIcon id={iconOf(meal)} size={40} />
             <ThemedText type="small" numberOfLines={2} style={styles.center}>
               {meal.name}
             </ThemedText>
-            <ThemedText type="smallBold">{num(meal.kcal)}</ThemedText>
+            <ThemedText type="smallBold">{kcalRange(meal)}</ThemedText>
           </Pressable>
         ))}
       </View>
@@ -290,14 +282,14 @@ function Week({ meals, profile, day, onSelect }: { meals: Meal[]; profile: FoodP
           color={theme.accent}
           selectedKey={day}
           onSelect={(d) => d && onSelect(d)}
-          reference={profile ? { value: profile.kcal, label: `goal ${num(profile.kcal)}` } : undefined}
-          formatValue={(v) => `${num(v)} kcal`}
+          reference={profile ? { value: profile.kcal, label: `goal ~${num(roundly(profile.kcal))}` } : undefined}
+          formatValue={(v) => `~${num(roundly(v))} kcal`}
           height={110}
         />
         {full.length > 0 && (
           <ThemedText type="small">
-            On average {num(mean('kcal'))} kcal and {mean('protein')} g of protein a day
-            {profile ? `, ${describe(mean('kcal') - profile.kcal)}` : ''}.
+            On average about {num(roundly(mean('kcal')))} kcal and {near(mean('protein'))} g of protein a day
+            {profile ? `, ${describe(mean('kcal'), profile.kcal)}` : ''}.
           </ThemedText>
         )}
         <ThemedText type="small" themeColor="textMuted">
@@ -311,15 +303,22 @@ const weekday = (iso: string) => {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short' });
 };
-const describe = (diff: number) => (Math.abs(diff) < 75 ? 'right on your goal' : `${num(Math.abs(diff))} ${diff > 0 ? 'above' : 'below'} your goal`);
+const describe = (kcal: number, goal: number) => {
+  const zone = zoneOf(goal);
+  return kcal < zone.low ? `about ${num(roundly(zone.low - kcal))} under your zone` : kcal > zone.high ? `about ${num(roundly(kcal - zone.high))} above your zone` : 'in your zone';
+};
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   hero: { borderRadius: Radius.large, padding: Spacing.three, gap: Spacing.three },
-  heroTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  ring: { width: 120, height: 120 },
-  ringText: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  big: { fontSize: 28, lineHeight: 32, fontWeight: 700, fontVariant: ['tabular-nums'] },
+  heroTop: { gap: Spacing.one },
+  big: { fontSize: 34, lineHeight: 42, fontWeight: 700, fontVariant: ['tabular-nums'] },
+  bar: { height: 28, justifyContent: 'center', marginVertical: Spacing.one },
+  barTrack: { height: 10, borderRadius: 5, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
+  zone: { position: 'absolute', top: 0, bottom: 0, borderRadius: 6, backgroundColor: '#3ddc84' },
+  maybe: { position: 'absolute', left: 0, top: 0, bottom: 0, opacity: 0.45 },
+  sure: { position: 'absolute', left: 0, top: 0, bottom: 0 },
+  zoneText: { color: '#3ddc84' },
   goalLink: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   heroLink: { color: '#FFD23F' },
   macros: { flexDirection: 'row', gap: Spacing.three },
