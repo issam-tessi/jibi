@@ -58,7 +58,7 @@ export const TOOLS = [];
 /** name → (args, box) => result */
 export const HANDLERS = {};
 
-const LABELS = { smoking: 'Smoking', money: 'Money', people: 'People', gym: 'Gym', prayer: 'Prayer' };
+const LABELS = { smoking: 'Smoking', money: 'Money', people: 'People', gym: 'Gym', food: 'Food', prayer: 'Prayer' };
 
 /** What a tool works with: the shared data, the person's "now", and lookups that refuse clearly. */
 async function open(box, areas) {
@@ -637,6 +637,151 @@ editor('delete_routine', 'Delete a routine', 'gym', 'Deletes a routine; workouts
   const r = routine(s, a.routine);
   return [{ routine: r.id }, `Delete routine ${r.name}`];
 }, DESTROYS);
+
+// ---- Food --------------------------------------------------------------------------------------------
+
+const GRAMS = (description) => ({ type: 'number', minimum: 0, maximum: 2000, ...(description && { description }) });
+const FOOD_ITEMS = list(
+  obj(
+    {
+      name: str('The food, with how it was cooked', 80),
+      grams: { type: 'number', minimum: 1, maximum: 5000, description: 'As eaten; 1 ml of a drink is 1 g' },
+      kcal: { type: 'number', minimum: 0, maximum: 9000 },
+      protein_g: GRAMS(),
+      carbs_g: GRAMS(),
+      fat_g: GRAMS(),
+      alcohol_g: GRAMS('Only for alcoholic drinks'),
+    },
+    ['name', 'grams', 'kcal', 'protein_g', 'carbs_g', 'fat_g']
+  ),
+  30
+);
+const MEAL_KIND = oneOf(['breakfast', 'lunch', 'dinner', 'snack']);
+const MEAL = {
+  kind: MEAL_KIND,
+  kcal_low: int(0, 20_000, 'Lowest total that is still likely'),
+  kcal_high: int(0, 20_000, 'Highest total that is still likely'),
+  assumptions: opt('Short and plain, for the person: what you couldn’t see and assumed (oil, portion, sugar)', 500),
+};
+
+/** Refuses estimates that can't be right: calories that don't follow from the macros, or more than pure fat holds. */
+function checkItems(items) {
+  for (const i of items) {
+    const expected = i.protein_g * 4 + i.carbs_g * 4 + i.fat_g * 9 + (i.alcohol_g ?? 0) * 7;
+    if (Math.abs(expected - i.kcal) > Math.max(25, i.kcal * 0.2)) refuse(`${i.name}: ${i.kcal} kcal doesn’t match its macros, which make about ${Math.round(expected)}. Check the numbers.`);
+    if (i.kcal > i.grams * 9.1 || i.protein_g + i.carbs_g + i.fat_g > i.grams * 1.02) refuse(`${i.name}: that is more than ${i.grams} g of food can hold.`);
+  }
+  return Math.round(items.reduce((t, i) => t + i.kcal, 0));
+}
+function checkRange(kcal, low, high) {
+  if (low > kcal || high < kcal) refuse(`The range has to include the total, ${kcal} kcal.`);
+}
+const mealHour = (h) => (h >= 4 && h < 11 ? 'breakfast' : h >= 11 && h < 16 ? 'lunch' : h >= 19 ? 'dinner' : 'snack');
+
+reader(
+  'get_food',
+  'Read food',
+  'food',
+  'Meals with their items, totals per day, the daily goal and what is left today. Last 60 days at most; defaults to the last 7. usual_meals are meals eaten more than once. A meal marked corrected_by_them had its amounts fixed by the person: trust those portions and recipes over your own when the same food comes back.',
+  RANGE,
+  (d, args, s) => {
+    const r = range(s, args, (to) => shift(to, -6), d.since);
+    const sum = (meals) => {
+      const t = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
+      for (const m of meals) for (const k of Object.keys(t)) t[k] += m[k];
+      return Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Math.round(v)]));
+    };
+    const meals = d.meals.filter((m) => r.has(m.at));
+    const days = {};
+    for (const m of meals) (days[m.at.slice(0, 10)] ??= []).push(m);
+    const today = sum(d.meals.filter((m) => m.at.startsWith(s.now.slice(0, 10))));
+    const p = d.profile;
+    const names = {};
+    for (const m of d.meals) (names[m.name.toLowerCase()] ??= []).push(m);
+    return {
+      from: r.from,
+      to: r.to,
+      note: r.note,
+      goal: p && { kcal: p.kcal, protein_g: p.protein, carbs_g: p.carbs, fat_g: p.fat },
+      body: p && { sex: p.sex, birth_year: p.birth_year, height_cm: p.height_cm, weight_kg: p.weight_kg, activity: p.activity, goal: p.goal },
+      today: { ...today, ...(p && { kcal_left: p.kcal - today.kcal, protein_left_g: p.protein - today.protein_g }) },
+      per_day: Object.fromEntries(Object.entries(days).map(([k, v]) => [k, sum(v)])),
+      meals,
+      corrected_meals: d.meals.filter((m) => m.corrected_by_them && !r.has(m.at)).slice(0, 20),
+      usual_meals: Object.values(names)
+        .filter((m) => m.length > 1)
+        .sort((a, b) => b.length - a.length)
+        .slice(0, 15)
+        .map((m) => ({ name: m[0].name, times: m.length, last: m[0] })),
+    };
+  }
+);
+editor(
+  'log_meal',
+  'Log a meal',
+  'food',
+  [
+    'Logs a meal from a photo or a description. Call get_food first, for corrections and usual meals.',
+    'How to estimate: list every separate food, including what hides (cooking oil, butter, harissa oil, sauce, sugar, bread on the side, the drink). Judge grams from things of known size: a dinner plate is about 27 cm, a fork 19 cm, a can 330 ml, a baguette 250 g, a tablespoon of oil 13 g. Weigh depth as well as area. Use cooked weights for cooked food and local recipes for local dishes. Count only what was eaten.',
+    'kcal_low and kcal_high are an honest range: about ±10% for packaged or weighed food, ±20–25% for a clear photo, ±35% for stews, sauces and restaurant food.',
+    'Ask one short question only when the answer would move the total by more than about 20% and nothing visible settles it; otherwise assume the usual and say so in assumptions. Packaging with a nutrition label beats any estimate.',
+  ].join(' '),
+  obj({ name: str('Short name of the meal; reuse the name of a usual meal when it is the same', 80), items: FOOD_ITEMS, ...MEAL, date: DATE, time: { ...TIME, description: 'HH:MM it was eaten; default now, needed for another day' } }, ['name', 'items', 'kcal_low', 'kcal_high']),
+  (s, a) => {
+    const kcal = checkItems(a.items);
+    checkRange(kcal, a.kcal_low, a.kcal_high);
+    const today = s.now.slice(0, 10);
+    if (!a.time && a.date && a.date !== today) refuse('Say about what time it was eaten.');
+    const time = a.time ?? s.now.slice(11);
+    const date = day(s, a.date, time);
+    const kind = a.kind ?? mealHour(Number(time.slice(0, 2)));
+    return [{ ...a, date, time, kind }, `Log ${a.name}: ${kcal} kcal, ${date} ${time}`];
+  }
+);
+editor(
+  'update_meal',
+  'Change a meal',
+  'food',
+  'Changes a logged meal. Only what you pass changes, but items replaces the whole list and then needs a new range.',
+  obj({ id: ID, name: str('Short name', 80), items: FOOD_ITEMS, ...MEAL, date: DAY, time: TIME }, ['id']),
+  (s, a) => {
+    something(a, 'id');
+    const m = byId(s.areas.food.meals, a.id, 'meal');
+    if (a.items && (a.kcal_low === undefined || a.kcal_high === undefined)) refuse('New items need a new kcal_low and kcal_high.');
+    const kcal = a.items ? checkItems(a.items) : m.kcal;
+    checkRange(kcal, a.kcal_low ?? 0, a.kcal_high ?? 20_000);
+    const { date: _d, time: _t, ...rest } = a;
+    return [{ ...rest, at: newMoment(s, m.at, a) }, `Change ${m.name} of ${m.at.replace('T', ' ')}: ${a.items ? `${m.kcal} to ${kcal} kcal` : changes(a, 'id')}`];
+  },
+  DESTROYS
+);
+editor('delete_meals', 'Delete meals', 'food', 'Deletes logged meals. There is no undo.', obj({ ids: list(ID, 50) }, ['ids']), (s, a) => {
+  const ids = [...new Set(a.ids)];
+  return [{ ids }, `Delete ${ids.map((id) => byId(s.areas.food.meals, id, 'meal')).map((m) => `${m.name} (${m.at.slice(0, 10)})`).join(', ')}`.slice(0, 300)];
+}, DESTROYS);
+editor(
+  'set_food_goal',
+  'Set the daily food goal',
+  'food',
+  'Works out the daily calories and macros from the person’s details, or uses kcal when they chose a number. Only what you pass changes. Use their own details, never a guess from a photo.',
+  obj({
+    sex: oneOf(['male', 'female'], 'For the resting-needs formula'),
+    birth_year: int(1930, 2100),
+    height_cm: { type: 'number', minimum: 120, maximum: 230 },
+    weight_kg: { type: 'number', minimum: 35, maximum: 300 },
+    activity: oneOf(['low', 'light', 'medium', 'high'], 'low: mostly sitting; light: gym 1-3 times a week; medium: 3-5; high: hard training or physical work daily'),
+    goal: oneOf(['lose', 'keep', 'gain']),
+    kcal: int(1200, 8000, 'Only when they want a number of their own'),
+  }),
+  (s, a) => {
+    something(a);
+    const { kcal, ...body } = a;
+    if (body.birth_year > Number(s.now.slice(0, 4)) - 18) refuse('The goal calculator is for adults.');
+    const missing = s.areas.food.profile ? [] : ['sex', 'birth_year', 'height_cm', 'weight_kg', 'activity', 'goal'].filter((k) => body[k] === undefined);
+    if (missing.length) refuse(`Still needed for a first goal: ${missing.join(', ')}.`);
+    return [{ body, kcal }, `Set the food goal: ${changes(a)}`];
+  }
+);
 
 // ---- Prayer ------------------------------------------------------------------------------------------
 

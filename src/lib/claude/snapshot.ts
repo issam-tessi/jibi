@@ -4,6 +4,7 @@ import type { ExerciseKind, PlanSet } from '@/lib/database.types';
 import { addDays, toISODate, today } from '@/lib/dates';
 import { db, type DbResult } from '@/lib/db';
 import { ALL_EXERCISES, kindOf, planOf, type SetData } from '@/lib/exercises';
+import type { Meal } from '@/lib/food';
 import { DEFAULT_CURRENCY, minorDigits } from '@/lib/money';
 import { keyOf } from '@/lib/periods';
 import { buildMonthPlan, planSince } from '@/lib/plan';
@@ -19,6 +20,7 @@ const SMOKE_DAYS = 90;
 const MONEY_DAYS = 365;
 const GYM_DAYS = 180;
 const PRAYER_DAYS = 120;
+const FOOD_DAYS = 60;
 
 async function rows<T>(query: PromiseLike<DbResult<T[]>>): Promise<T[]> {
   const { data, error } = await query;
@@ -239,7 +241,27 @@ async function prayer() {
   return { since, logs: logs.map((l) => ({ date: l.day, prayer: l.prayer, status: l.status })) };
 }
 
-const BUILDERS: Record<Area, (shared: Area[]) => Promise<object>> = { smoking, money, people, gym, prayer };
+async function food() {
+  const since = addDays(today(), -FOOD_DAYS);
+  const [meals, profile] = await Promise.all([
+    rows(db.from('meals').select('*').gte('eaten_at', startOfDay(since)).order('eaten_at', { ascending: false })),
+    rows(db.from('food_profile').select('*')),
+  ]);
+  return {
+    since,
+    profile: profile[0] ?? null,
+    meals: (meals as unknown as Meal[]).map((m) => ({
+      ...compact({ id: m.id, at: localMinute(m.eaten_at), kind: m.kind, name: m.name, kcal_low: m.kcal_low, kcal_high: m.kcal_high, assumptions: m.note, corrected_by_them: m.corrected, by_hand: m.source === 'me' }),
+      kcal: m.kcal,
+      protein_g: m.protein,
+      carbs_g: m.carbs,
+      fat_g: m.fat,
+      items: m.items.map((i) => ({ name: i.name, grams: i.grams, kcal: i.kcal, protein_g: i.protein, carbs_g: i.carbs, fat_g: i.fat })),
+    })),
+  };
+}
+
+const BUILDERS: Record<Area, (shared: Area[]) => Promise<object>> = { smoking, money, people, gym, food, prayer };
 
 /** Each shared area as JSON text, so unchanged ones are easy to spot and don't get sent again. */
 export async function buildAreas(shared: Area[]): Promise<Map<Area, string>> {

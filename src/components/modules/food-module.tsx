@@ -1,0 +1,322 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
+
+import { BarChart } from '@/components/bar-chart';
+import { DateStepper } from '@/components/entry-form';
+import { ThemedText } from '@/components/themed-text';
+import { Button, Card, Chip, SectionTitle } from '@/components/ui';
+import { Radius, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { addDays, today } from '@/lib/dates';
+import { kindOfHour, likelyRange, MEAL_KINDS, total, type FoodProfile, type Macros, type Meal } from '@/lib/food';
+import { useClaude } from '@/providers/claude-provider';
+import { dayOfMeal, useFood } from '@/providers/food-provider';
+
+const num = (v: number) => Math.round(v).toLocaleString('fr-FR').replace(/\u202f/g, ' ');
+const timeOf = (iso: string) => {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+const openGoal = () => router.push('/food-goal');
+
+/** Food: what a day adds up to against your goal, its meals, and the last week. */
+export function FoodModule() {
+  const { meals, profile, loading, error } = useFood();
+  const [day, setDay] = useState(today());
+  const eaten = meals.filter((m) => dayOfMeal(m) === day).reverse();
+
+  if (loading) return null;
+  return (
+    <>
+      <DateStepper value={day} onChange={setDay} />
+      <DayCard meals={eaten} profile={profile} isToday={day === today()} />
+      {error && <ThemedText type="small">{error}</ThemedText>}
+      <ShareWithClaude />
+      {meals.length === 0 && <HowTo />}
+      <Meals meals={eaten} day={day} />
+      <Usuals meals={meals} day={day} />
+      <Week meals={meals} profile={profile} day={day} onSelect={setDay} />
+    </>
+  );
+}
+
+function DayCard({ meals, profile, isToday }: { meals: Meal[]; profile: FoodProfile | null; isToday: boolean }) {
+  const theme = useTheme();
+  const sum = total(meals);
+  const range = likelyRange(meals);
+  const left = profile ? profile.kcal - sum.kcal : 0;
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  const progress = profile ? Math.min(1, sum.kcal / profile.kcal) : 0;
+  return (
+    <View style={[styles.hero, { backgroundColor: theme.hero }]}>
+      <View
+        style={styles.heroTop}
+        accessible
+        accessibilityLabel={`${sum.kcal} calories eaten${profile ? `, ${left >= 0 ? `${left} left` : `${-left} over`} of ${profile.kcal}` : ''}`}>
+        <View style={styles.ring}>
+          <Svg width={120} height={120} viewBox="0 0 120 120">
+            <Circle cx="60" cy="60" r={r} stroke="rgba(255,255,255,0.15)" strokeWidth="10" fill="none" />
+            {progress > 0 && (
+              <Circle
+                cx="60"
+                cy="60"
+                r={r}
+                stroke={left < 0 ? '#FF9F1C' : '#3ddc84'}
+                strokeWidth="10"
+                fill="none"
+                strokeLinecap="round"
+                strokeDasharray={`${c * progress} ${c}`}
+                transform="rotate(-90 60 60)"
+              />
+            )}
+          </Svg>
+          <View style={styles.ringText} pointerEvents="none">
+            <ThemedText style={[styles.big, { color: theme.heroText }]}>{num(sum.kcal)}</ThemedText>
+            <ThemedText type="small" style={{ color: theme.heroTextSecondary }}>
+              kcal
+            </ThemedText>
+          </View>
+        </View>
+        <View style={styles.flex}>
+          {profile ? (
+            <>
+              <ThemedText type="headline" style={{ color: theme.heroText }}>
+                {left >= 0 ? `${num(left)} left` : `${num(-left)} over`}
+              </ThemedText>
+              <ThemedText type="small" style={{ color: theme.heroTextSecondary }}>
+                {isToday ? 'Goal today' : 'Goal'}: {num(profile.kcal)} kcal
+              </ThemedText>
+            </>
+          ) : (
+            <ThemedText type="headline" style={{ color: theme.heroText }}>
+              No goal yet
+            </ThemedText>
+          )}
+          {range && (
+            <ThemedText type="small" style={{ color: theme.heroTextSecondary }}>
+              Likely {num(range.low)}–{num(range.high)}
+            </ThemedText>
+          )}
+          <Pressable onPress={openGoal} accessibilityRole="button" style={styles.goalLink}>
+            <ThemedText type="smallBold" style={styles.heroLink}>
+              {profile ? 'Change goal ›' : 'Work out my goal ›'}
+            </ThemedText>
+          </Pressable>
+        </View>
+      </View>
+      <View style={styles.macros}>
+        <MacroBar label="Protein" value={sum.protein} goal={profile?.protein} color="#FF5C9A" />
+        <MacroBar label="Carbs" value={sum.carbs} goal={profile?.carbs} color="#FFD23F" />
+        <MacroBar label="Fat" value={sum.fat} goal={profile?.fat} color="#2EC4D6" />
+      </View>
+    </View>
+  );
+}
+
+function MacroBar({ label, value, goal, color }: { label: string; value: number; goal?: number; color: string }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.flex}>
+      <ThemedText type="small" style={{ color: theme.heroTextSecondary }}>
+        {label}
+      </ThemedText>
+      <ThemedText type="smallBold" style={{ color: theme.heroText }}>
+        {Math.round(value)}
+        {goal ? ` / ${goal}` : ''} g
+      </ThemedText>
+      <View style={styles.track}>
+        <View style={[styles.fill, { backgroundColor: color, width: `${goal ? Math.min(100, (value / goal) * 100) : 0}%` }]} />
+      </View>
+    </View>
+  );
+}
+
+/** Connected to Claude, but this area's switch is off: photos sent there couldn't land here. */
+function ShareWithClaude() {
+  const { connection, setArea } = useClaude();
+  if (!connection || connection.areas.includes('food')) return null;
+  return (
+    <Card style={styles.card}>
+      <ThemedText type="smallBold">📸 Log meals by sending Claude a photo</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        Lets Claude read your meals and goal (with your height and weight) and add meals here. You can switch it off in Settings.
+      </ThemedText>
+      <Button title="Turn on" onPress={() => setArea('food', true)} />
+    </Card>
+  );
+}
+
+function HowTo() {
+  return (
+    <Card style={styles.card}>
+      <ThemedText type="smallBold">For a better estimate</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        Take the photo from an angle, with the whole plate and a fork or a glass in it for scale. Say what can’t be seen: fried or grilled, sugar
+        in the coffee, half left on the plate.
+      </ThemedText>
+    </Card>
+  );
+}
+
+function Meals({ meals, day }: { meals: Meal[]; day: string }) {
+  const theme = useTheme();
+  return (
+    <>
+      <SectionTitle
+        title={day === today() ? 'Today’s meals' : 'Meals'}
+        right={
+          <Pressable
+            onPress={() => router.push({ pathname: '/meal/[id]', params: { id: 'new', day } })}
+            accessibilityRole="button"
+            hitSlop={8}
+            style={styles.touch}>
+            <ThemedText type="smallBold" style={{ color: theme.accent }}>
+              ＋ Add by hand
+            </ThemedText>
+          </Pressable>
+        }
+      />
+      <Card style={styles.list}>
+        {meals.length === 0 && (
+          <ThemedText type="small" themeColor="textSecondary">
+            Nothing logged {day === today() ? 'yet' : 'this day'}.
+          </ThemedText>
+        )}
+        {meals.map((m) => (
+          <MealRow key={m.id} meal={m} />
+        ))}
+      </Card>
+    </>
+  );
+}
+
+function MealRow({ meal }: { meal: Meal }) {
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/meal/[id]', params: { id: meal.id } })}
+      accessibilityRole="button"
+      accessibilityLabel={`${meal.name}, ${meal.kcal} calories. Open`}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      <ThemedText style={styles.icon}>{MEAL_KINDS.find((k) => k.id === meal.kind)?.icon}</ThemedText>
+      <View style={styles.flex}>
+        <ThemedText type="smallBold" numberOfLines={1}>
+          {meal.name}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+          {timeOf(meal.eaten_at)} · {macroLine(meal)}
+        </ThemedText>
+      </View>
+      <View style={styles.right}>
+        <ThemedText type="smallBold">{num(meal.kcal)}</ThemedText>
+        <ThemedText type="small" themeColor="textMuted">
+          {meal.kcal_low != null && meal.kcal_high != null ? `${num(meal.kcal_low)}–${num(meal.kcal_high)}` : 'kcal'}
+        </ThemedText>
+      </View>
+    </Pressable>
+  );
+}
+const macroLine = (m: Macros) => `P ${Math.round(m.protein)} · C ${Math.round(m.carbs)} · F ${Math.round(m.fat)} g`;
+
+/** Meals eaten more than once, one tap to log again. */
+function Usuals({ meals, day }: { meals: Meal[]; day: string }) {
+  const { saveMeal } = useFood();
+  const [error, setError] = useState<string | null>(null);
+  const groups = new Map<string, { meal: Meal; times: number }>();
+  for (const m of meals) {
+    const key = m.name.toLowerCase();
+    const g = groups.get(key);
+    if (g) g.times++;
+    else groups.set(key, { meal: m, times: 1 });
+  }
+  const usual = [...groups.values()].filter((g) => g.times > 1).sort((a, b) => b.times - a.times).slice(0, 6);
+  if (!usual.length) return null;
+
+  async function again(meal: Meal) {
+    const now = new Date();
+    const [y, mo, d] = day.split('-').map(Number);
+    const old = new Date(meal.eaten_at);
+    const at = day === today() ? now : new Date(y, mo - 1, d, old.getHours(), old.getMinutes());
+    const { id: _id, created_at: _created, ...rest } = meal;
+    // Already your numbers: nothing was corrected in this copy.
+    setError(await saveMeal({ ...rest, corrected: false, eaten_at: at.toISOString(), kind: day === today() ? kindOfHour(now.getHours()) : meal.kind }));
+  }
+
+  return (
+    <>
+      <SectionTitle title="Eat it again" />
+      <View style={styles.chips}>
+        {usual.map(({ meal }) => (
+          <Chip key={meal.id} label={`${meal.name} · ${num(meal.kcal)}`} selected={false} onPress={() => again(meal)} />
+        ))}
+      </View>
+      {error && <ThemedText type="small">{error}</ThemedText>}
+    </>
+  );
+}
+
+function Week({ meals, profile, day, onSelect }: { meals: Meal[]; profile: FoodProfile | null; day: string; onSelect: (day: string) => void }) {
+  const theme = useTheme();
+  // The week that ends today, or on the chosen day when that's further back.
+  const last = day > addDays(today(), -7) ? today() : day;
+  const days = Array.from({ length: 7 }, (_, i) => addDays(last, i - 6));
+  const sums = days.map((d) => total(meals.filter((m) => dayOfMeal(m) === d)));
+  if (!sums.some((s) => s.kcal > 0)) return null;
+  // Averages leave out days without meals, and today while it isn't over.
+  const full = sums.filter((s, i) => s.kcal > 0 && days[i] !== today());
+  const mean = (k: keyof Macros) => Math.round(full.reduce((t, s) => t + s[k], 0) / full.length);
+  return (
+    <>
+      <SectionTitle title="7 days" />
+      <Card style={styles.card}>
+        <BarChart
+          bars={days.map((d, i) => ({ key: d, value: sums[i].kcal, label: weekday(d) }))}
+          color={theme.accent}
+          selectedKey={day}
+          onSelect={(d) => d && onSelect(d)}
+          reference={profile ? { value: profile.kcal, label: `goal ${num(profile.kcal)}` } : undefined}
+          formatValue={(v) => `${num(v)} kcal`}
+          height={110}
+        />
+        {full.length > 0 && (
+          <ThemedText type="small">
+            On average {num(mean('kcal'))} kcal and {mean('protein')} g of protein a day
+            {profile ? `, ${describe(mean('kcal') - profile.kcal)}` : ''}.
+          </ThemedText>
+        )}
+        <ThemedText type="small" themeColor="textMuted">
+          Only days with meals count, without today. A day with a missing meal looks lower than it was.
+        </ThemedText>
+      </Card>
+    </>
+  );
+}
+const weekday = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short' });
+};
+const describe = (diff: number) => (Math.abs(diff) < 75 ? 'right on your goal' : `${num(Math.abs(diff))} ${diff > 0 ? 'above' : 'below'} your goal`);
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  hero: { borderRadius: Radius.large, padding: Spacing.three, gap: Spacing.three },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  ring: { width: 120, height: 120 },
+  ringText: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  big: { fontSize: 28, lineHeight: 32, fontWeight: 700, fontVariant: ['tabular-nums'] },
+  goalLink: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  heroLink: { color: '#FFD23F' },
+  macros: { flexDirection: 'row', gap: Spacing.three },
+  track: { height: 6, borderRadius: 3, marginTop: Spacing.one, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3 },
+  card: { gap: Spacing.two },
+  list: { gap: Spacing.two },
+  touch: { minHeight: 44, justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 48 },
+  icon: { fontSize: 22, lineHeight: 28, width: 32, textAlign: 'center' },
+  right: { alignItems: 'flex-end' },
+  pressed: { opacity: 0.6 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+});

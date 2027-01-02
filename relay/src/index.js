@@ -11,7 +11,7 @@ import { handleRpc } from './mcp.js';
 const MAX_BODY = 8_000_000;
 /** What one stored value may weigh (the platform stops at 2 MB). */
 const MAX_AREA = 1_900_000;
-const AREAS = ['smoking', 'money', 'people', 'gym', 'prayer'];
+const AREAS = ['smoking', 'money', 'people', 'gym', 'food', 'prayer'];
 const MAX_PENDING = 300;
 const KEEP_RESULTS = 200;
 /** A mailbox its app stopped using is erased. */

@@ -5,6 +5,7 @@ import { UpdateBanner } from '@/components/update-banner';
 import { CigaretteProvider } from '@/providers/cigarette-provider';
 import { ClaudeProvider } from '@/providers/claude-provider';
 import { FinanceProvider } from '@/providers/finance-provider';
+import { FoodProvider } from '@/providers/food-provider';
 import { GymProvider } from '@/providers/gym-provider';
 import { PanicProvider, usePanicActive } from '@/providers/panic-provider';
 import { PeopleProvider } from '@/providers/people-provider';
@@ -24,6 +25,7 @@ export default function AppLayout() {
       <PrayerProvider>
       <WorkoutProvider>
       <SessionProvider>
+      <FoodProvider>
       <ClaudeProvider>
       <PrivacyProvider>
       <PanicProvider>
@@ -43,6 +45,8 @@ export default function AppLayout() {
         <Stack.Screen name="panic" options={{ presentation: 'modal' }} />
         <Stack.Screen name="quick" options={{ presentation: 'transparentModal', animation: 'none' }} />
         <Stack.Screen name="bill/[id]" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="meal/[id]" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food-goal" options={{ presentation: 'modal' }} />
         <Stack.Screen name="people" options={{ presentation: 'modal' }} />
         <Stack.Screen name="person/[id]" options={{ presentation: 'modal' }} />
       </Stack>
@@ -50,6 +54,7 @@ export default function AppLayout() {
       </PanicProvider>
       </PrivacyProvider>
       </ClaudeProvider>
+      </FoodProvider>
       </SessionProvider>
       </WorkoutProvider>
       </PrayerProvider>

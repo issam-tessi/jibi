@@ -434,7 +434,43 @@ const V12 = `
   );
 `;
 
-export const MIGRATIONS = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12];
+// V13: meals (calories and macros, with what was on the plate) and the daily goal with the body it was worked out for.
+const V13 = `
+  CREATE TABLE meals (
+    id TEXT PRIMARY KEY DEFAULT ${ID},
+    eaten_at TEXT NOT NULL DEFAULT ${NOW},
+    kind TEXT NOT NULL CHECK (kind IN ('breakfast', 'lunch', 'dinner', 'snack')),
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+    kcal INTEGER NOT NULL CHECK (kcal BETWEEN 0 AND 20000),
+    kcal_low INTEGER,
+    kcal_high INTEGER,
+    protein REAL NOT NULL DEFAULT 0 CHECK (protein >= 0),
+    carbs REAL NOT NULL DEFAULT 0 CHECK (carbs >= 0),
+    fat REAL NOT NULL DEFAULT 0 CHECK (fat >= 0),
+    items TEXT NOT NULL DEFAULT '[]',
+    note TEXT CHECK (length(note) <= 500),
+    source TEXT NOT NULL DEFAULT 'me' CHECK (source IN ('me', 'claude')),
+    corrected INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX meals_at_idx ON meals (eaten_at DESC);
+
+  CREATE TABLE food_profile (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    sex TEXT NOT NULL CHECK (sex IN ('male', 'female')),
+    birth_year INTEGER NOT NULL,
+    height_cm REAL NOT NULL CHECK (height_cm BETWEEN 120 AND 230),
+    weight_kg REAL NOT NULL CHECK (weight_kg BETWEEN 35 AND 300),
+    activity TEXT NOT NULL CHECK (activity IN ('low', 'light', 'medium', 'high')),
+    goal TEXT NOT NULL CHECK (goal IN ('lose', 'keep', 'gain')),
+    kcal INTEGER NOT NULL CHECK (kcal BETWEEN 1200 AND 8000),
+    protein INTEGER NOT NULL,
+    carbs INTEGER NOT NULL,
+    fat INTEGER NOT NULL
+  );
+`;
+
+export const MIGRATIONS = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /** Starting point for a brand-new profile (same as the old Supabase sign-up trigger). */
@@ -446,5 +482,5 @@ export const SEED = `
 `;
 
 /** Columns stored as JSON text / 0-1 integers, converted when read. */
-export const JSON_COLUMNS: Record<string, string[]> = { history: ['old_row', 'new_row'], routines: ['exercises'] };
-export const BOOLEAN_COLUMNS: Record<string, string[]> = { history: ['undone'], bills: ['active'], cig_smokes: ['from_stash'], person_items: ['gift'] };
+export const JSON_COLUMNS: Record<string, string[]> = { history: ['old_row', 'new_row'], routines: ['exercises'], meals: ['items'] };
+export const BOOLEAN_COLUMNS: Record<string, string[]> = { history: ['undone'], bills: ['active'], cig_smokes: ['from_stash'], person_items: ['gift'], meals: ['corrected'] };

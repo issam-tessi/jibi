@@ -12,7 +12,7 @@ Personal finance tracker. One TypeScript codebase for **web, iOS and Android**.
 
 All data lives on the device in SQLite (`jibi-<username>.db`; on web it runs as WebAssembly in the browser).
 Nothing syncs between devices. If someone connects Claude in Settings, a copy of the areas they switch on (smoking,
-money, people, gym, prayer) goes to their own relay (`relay/`); nothing else leaves the device. The first time someone signs in on a device with their existing password, the app
+money, people, gym, food, prayer) goes to their own relay (`relay/`); nothing else leaves the device. The first time someone signs in on a device with their existing password, the app
 checks it against the old Supabase project and copies their data over once; after that it works offline.
 People who never had a cloud account just create a local password.
 

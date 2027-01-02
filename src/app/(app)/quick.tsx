@@ -17,6 +17,7 @@ import { PRAYERS, cityById, prayerTimes } from '@/lib/prayer-times';
 import { useCigarettes } from '@/providers/cigarette-provider';
 import { usePeople } from '@/providers/people-provider';
 import { useFinance } from '@/providers/finance-provider';
+import { dayOfMeal, useFood } from '@/providers/food-provider';
 import { useGym } from '@/providers/gym-provider';
 import { useMoneyFormat } from '@/providers/privacy-provider';
 import { usePlan } from '@/providers/plan-provider';
@@ -78,9 +79,19 @@ export default function QuickMenu() {
         <GymBlock />
         <Block color="#8E8E93" emoji="⚙️" title="Settings" detail="Categories, privacy, your profile" onPress={() => openTab('/settings')} />
       </View>
+      <FoodBlock />
       <PeopleBlock />
     </BottomSheet>
   );
+}
+
+/** Food: what's left of today's calories. */
+function FoodBlock() {
+  const { meals, profile } = useFood();
+  const eaten = meals.filter((m) => dayOfMeal(m) === today()).reduce((s, m) => s + m.kcal, 0);
+  const left = profile ? profile.kcal - eaten : 0;
+  const detail = !profile ? (eaten ? `${eaten} kcal today` : 'Calories and meals') : left >= 0 ? `${eaten} of ${profile.kcal} kcal · ${left} left` : `${eaten} kcal · ${-left} over your goal`;
+  return <Block slim color="#1F7A35" emoji="🥗" title="Food" detail={detail} onPress={() => openTab({ pathname: '/health', params: { section: 'food', at: String(Date.now()) } })} />;
 }
 
 /** People: who owes what, one tap from lending or sharing. */

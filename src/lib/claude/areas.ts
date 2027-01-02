@@ -4,6 +4,7 @@ export const AREAS = [
   { id: 'money', icon: '💳', label: 'Money', hint: 'Balances, payments of the last year, categories, plan and bills' },
   { id: 'people', icon: '🤝', label: 'People', hint: 'Names and who owes whom' },
   { id: 'gym', icon: '🏋️', label: 'Gym', hint: 'Visits and workouts of the last 6 months, routines' },
+  { id: 'food', icon: '🥗', label: 'Food', hint: 'Meals of the last 2 months, your goal, height and weight' },
   { id: 'prayer', icon: '🕌', label: 'Prayer', hint: 'Prayers logged in the last 4 months' },
 ] as const;
 

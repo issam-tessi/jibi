@@ -7,6 +7,7 @@ import type { ExerciseKind, RoutineExercise } from '@/lib/database.types';
 import { toISODate } from '@/lib/dates';
 import { db, steps } from '@/lib/db';
 import { ALL_EXERCISES, cleanSet, emptySet, isValidSet, kindOf, type PlanSet } from '@/lib/exercises';
+import { targetFor, total, withMacros, type Body, type FoodItem, type FoodProfile } from '@/lib/food';
 import { DEFAULT_CURRENCY, minorDigits } from '@/lib/money';
 import { spreadOverDay } from '@/lib/smoke-times';
 import { packsLeft, type CigPack } from '@/providers/cigarette-provider';
@@ -609,6 +610,38 @@ const TOOLS: Record<string, Tool> = {
   },
   delete_routine: { areas: only('gym'), run: async (d, a) => remove(d, 'routines', (await routine(d, a.routine)).id, 'That routine no longer exists.') },
 
+  log_meal: {
+    areas: only('food'),
+    run: async (d, a) => {
+      await insert(d, 'meals', { ...mealFields(a), eaten_at: moment(a.date, a.time).toISOString(), kind: a.kind, name: a.name.trim(), source: 'claude' });
+    },
+  },
+  update_meal: {
+    areas: only('food'),
+    run: async (d, a) => {
+      // New amounts after the fact come from the person, so they count as their correction.
+      await update(d, 'meals', a.id, { ...mealFields(a), corrected: a.items ? 1 : undefined, eaten_at: a.at && momentOf(a.at), kind: a.kind, name: a.name?.trim() }, 'That meal no longer exists.');
+    },
+  },
+  delete_meals: {
+    areas: only('food'),
+    run: async (d, a) => {
+      for (const id of a.ids) await remove(d, 'meals', id, 'One of those meals no longer exists.');
+    },
+  },
+  set_food_goal: {
+    areas: only('food'),
+    run: async (d, a) => {
+      const now = (await one(d, 'SELECT * FROM food_profile')) as FoodProfile | null;
+      const body = { ...now, ...a.body } as Body;
+      if (!(['sex', 'birth_year', 'height_cm', 'weight_kg', 'activity', 'goal'] as const).every((k) => body[k])) throw new Error('Some details are still missing.');
+      const target = a.kcal ? withMacros(a.kcal, body) : targetFor(body);
+      const row = { sex: body.sex, birth_year: body.birth_year, height_cm: body.height_cm, weight_kg: body.weight_kg, activity: body.activity, goal: body.goal, ...target };
+      const cols = Object.keys(row);
+      await d.runAsync(`INSERT OR REPLACE INTO food_profile (id, ${cols.join(', ')}) VALUES (1, ${cols.map(() => '?').join(', ')})`, Object.values(row));
+    },
+  },
+
   mark_prayers: {
     areas: only('prayer'),
     run: async (d, a) => {
@@ -620,6 +653,12 @@ const TOOLS: Record<string, Tool> = {
     },
   },
 };
+
+/** A meal's totals always come from its items, so the two can't disagree. */
+function mealFields(a: any): Record<string, Value | undefined> {
+  const items: FoodItem[] | undefined = a.items?.map((i: any) => ({ name: i.name.trim(), grams: i.grams, kcal: i.kcal, protein: i.protein_g, carbs: i.carbs_g, fat: i.fat_g }));
+  return { ...(items && { ...total(items), items: JSON.stringify(items) }), kcal_low: a.kcal_low, kcal_high: a.kcal_high, note: textOr(a.assumptions) };
+}
 
 function explain(message: string) {
   if (/UNIQUE/i.test(message)) return 'There is already one with that name.';

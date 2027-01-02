@@ -21,6 +21,7 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useCigarettes } from '@/providers/cigarette-provider';
 import { useFinance } from '@/providers/finance-provider';
+import { useFood } from '@/providers/food-provider';
 import { useGym } from '@/providers/gym-provider';
 import { usePlan } from '@/providers/plan-provider';
 import { usePrayers } from '@/providers/prayer-provider';
@@ -54,6 +55,7 @@ export function Screen({
   const prayers = usePrayers();
   const workouts = useWorkouts();
   const plan = usePlan();
+  const food = useFood();
   const session = useSession();
   const [refreshing, setRefreshing] = useState(false);
   const [pageKey, setPageKey] = useState(0);
@@ -80,6 +82,7 @@ export function Screen({
         prayers.refresh(),
         workouts.refresh(),
         plan.refresh(),
+        food.refresh(),
         session.refresh(),
       ]);
     } finally {

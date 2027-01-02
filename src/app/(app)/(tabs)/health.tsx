@@ -1,16 +1,17 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
+import { FoodModule } from '@/components/modules/food-module';
 import { GymModule } from '@/components/modules/gym-module';
 import { PacksModule } from '@/components/modules/packs-module';
 import { WorkoutsModule } from '@/components/modules/workouts-module';
 import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/ui';
 
-type Section = 'gym' | 'workouts' | 'packs';
-const SECTIONS: Section[] = ['gym', 'workouts', 'packs'];
+type Section = 'gym' | 'workouts' | 'food' | 'packs';
+const SECTIONS: Section[] = ['gym', 'workouts', 'food', 'packs'];
 
-/** Body habits in one tab: gym check-ins, logged workouts and cigarette packs. `?section=` opens one directly. */
+/** Body habits in one tab: gym check-ins, logged workouts, food and cigarette packs. `?section=` opens one directly. */
 export default function HealthScreen() {
   const params = useLocalSearchParams<{ section?: string; at?: string }>();
   const requested = SECTIONS.find((s) => s === params.section);
@@ -25,6 +26,7 @@ export default function HealthScreen() {
         options={[
           { value: 'gym', label: 'Gym' },
           { value: 'workouts', label: 'Progress' },
+          { value: 'food', label: 'Food' },
           { value: 'packs', label: 'Packs' },
         ]}
         value={section}
@@ -32,6 +34,7 @@ export default function HealthScreen() {
       />
       {section === 'gym' && <GymModule />}
       {section === 'workouts' && <WorkoutsModule />}
+      {section === 'food' && <FoodModule />}
       {section === 'packs' && <PacksModule />}
     </Screen>
   );

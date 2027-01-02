@@ -20,6 +20,7 @@ import { today } from '@/lib/dates';
 import { useAuth } from '@/providers/auth-provider';
 import { useCigarettes } from '@/providers/cigarette-provider';
 import { useFinance } from '@/providers/finance-provider';
+import { useFood } from '@/providers/food-provider';
 import { useGym } from '@/providers/gym-provider';
 import { usePeople } from '@/providers/people-provider';
 import { usePlan } from '@/providers/plan-provider';
@@ -58,6 +59,7 @@ export function ClaudeProvider({ children }: PropsWithChildren) {
   const workouts = useWorkouts();
   const routines = useSession();
   const prayers = usePrayers();
+  const food = useFood();
 
   const [connection, setConnection] = useState<Connection | null>(null);
   const [applied, setApplied] = useState<AppliedEdit[]>([]);
@@ -87,7 +89,7 @@ export function ClaudeProvider({ children }: PropsWithChildren) {
     };
   }, [userId]);
 
-  const refreshers = [finance.refresh, cigarettes.refresh, people.refresh, gym.refresh, workouts.refresh, routines.refresh, prayers.refresh];
+  const refreshers = [finance.refresh, cigarettes.refresh, people.refresh, gym.refresh, workouts.refresh, routines.refresh, prayers.refresh, food.refresh];
   const reload = useRef(refreshers);
   useEffect(() => {
     reload.current = refreshers;
@@ -129,7 +131,7 @@ export function ClaudeProvider({ children }: PropsWithChildren) {
   }, [userId]);
 
   // On connecting, and whenever anything shared may have changed.
-  const loading = finance.loading || cigarettes.loading || people.loading || gym.loading || workouts.loading || prayers.loading;
+  const loading = finance.loading || cigarettes.loading || people.loading || gym.loading || workouts.loading || prayers.loading || food.loading;
   useEffect(() => {
     changed.current = true;
     if (!connection || loading) return;
@@ -148,6 +150,8 @@ export function ClaudeProvider({ children }: PropsWithChildren) {
     workouts.workouts,
     routines.routines,
     prayers.logs,
+    food.meals,
+    food.profile,
   ]);
 
   // While the app is in front, and as soon as it comes back.

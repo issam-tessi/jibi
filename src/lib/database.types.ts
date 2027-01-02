@@ -286,6 +286,51 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['month_starts']['Insert']>;
         Relationships: [];
       };
+      // On-device only: what was eaten. `items` is a list of foods, stored as JSON text.
+      meals: {
+        Row: {
+          id: string;
+          eaten_at: string;
+          kind: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+          name: string;
+          kcal: number;
+          /** The likely range of an estimate. */
+          kcal_low: number | null;
+          kcal_high: number | null;
+          protein: number;
+          carbs: number;
+          fat: number;
+          items: unknown[];
+          /** What the estimate assumed. */
+          note: string | null;
+          source: 'me' | 'claude';
+          /** You changed the amounts of an estimate. */
+          corrected: boolean;
+          created_at: string;
+        };
+        Insert: { name: string; kind: string; kcal: number; items?: string };
+        Update: Partial<Database['public']['Tables']['meals']['Insert']>;
+        Relationships: [];
+      };
+      // On-device only, one row: your daily goal and the details it was worked out from.
+      food_profile: {
+        Row: {
+          id: number;
+          sex: 'male' | 'female';
+          birth_year: number;
+          height_cm: number;
+          weight_kg: number;
+          activity: 'low' | 'light' | 'medium' | 'high';
+          goal: 'lose' | 'keep' | 'gain';
+          kcal: number;
+          protein: number;
+          carbs: number;
+          fat: number;
+        };
+        Insert: Database['public']['Tables']['food_profile']['Row'];
+        Update: Partial<Database['public']['Tables']['food_profile']['Row']>;
+        Relationships: [];
+      };
       prayer_logs: {
         Row: { id: string; user_id: string; day: string; prayer: PrayerName; status: PrayerStatus; logged_at: string };
         Insert: { id?: string; user_id?: string; day: string; prayer: PrayerName; status: PrayerStatus; logged_at?: string };

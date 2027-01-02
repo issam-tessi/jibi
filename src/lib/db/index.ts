@@ -404,6 +404,7 @@ export const db = {
           UPDATE meta SET v = 1 WHERE k = 'replaying';
           DELETE FROM workout_sets; DELETE FROM workouts; DELETE FROM prayer_logs; DELETE FROM gym_visits;
           DELETE FROM cig_smokes; DELETE FROM person_items; DELETE FROM people; DELETE FROM cig_packs; DELETE FROM transactions; DELETE FROM bills; DELETE FROM month_starts;
+          DELETE FROM meals; DELETE FROM food_profile;
           DELETE FROM categories; DELETE FROM accounts; DELETE FROM history; DELETE FROM person_items_trash;
           ${SEED}
           UPDATE meta SET v = 0 WHERE k = 'group';

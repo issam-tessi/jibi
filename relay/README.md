@@ -1,6 +1,6 @@
 # Claude relay
 
-Lets Claude read and change the parts of the app you switch on: smoking, money, people, gym, prayer. The app's data lives on the phone, where nothing can call it, so this
+Lets Claude read and change the parts of the app you switch on: smoking, money, people, gym, food, prayer. The app's data lives on the phone, where nothing can call it, so this
 small Cloudflare Worker sits in between: the open app sends a copy of what changed and collects edits every 20 seconds;
 Claude reads the copy and leaves edits through MCP tools.
 
@@ -21,7 +21,7 @@ Claude reads the copy and leaves edits through MCP tools.
 
 ## What it holds
 
-- Only the areas switched on in Settings > Claude: smoking (90 days), money (1 year), people, gym (6 months), prayer
+- Only the areas switched on in Settings > Claude: smoking (90 days), money (1 year), people, gym (6 months), food (2 months), prayer
   (4 months). Switching one off erases its copy.
 - The time zone, waiting edits and the last 200 results.
 - Disconnecting in the app erases it. Otherwise it erases itself 90 days after the app's last visit.
