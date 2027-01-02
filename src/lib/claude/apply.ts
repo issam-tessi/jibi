@@ -12,7 +12,7 @@ import { DEFAULT_CURRENCY, minorDigits } from '@/lib/money';
 import { spreadOverDay } from '@/lib/smoke-times';
 import { packsLeft, type CigPack } from '@/providers/cigarette-provider';
 import { displayCategory, type Category } from '@/providers/finance-provider';
-import { originOf, type Routine } from '@/providers/session-provider';
+import { originOf, readStoredSession, type Routine } from '@/providers/session-provider';
 
 /**
  * Applies Claude's edits by the same rules as the app's own screens. The relay (relay/src/tools.js) has checked
@@ -558,6 +558,38 @@ const TOOLS: Record<string, Tool> = {
       // A workout means you were there: check in, unless that day already has a visit.
       const visits = await all(d, 'SELECT visited_at FROM gym_visits');
       if (!visits.some((v) => toISODate(new Date(v.visited_at)) === a.date)) await insert(d, 'gym_visits', { visited_at: start.toISOString(), workout: name });
+    },
+  },
+  // The session provider sees the saved workout on its next refresh, and closes the session.
+  finish_workout: {
+    areas: only('gym'),
+    run: async (d, a) => {
+      const s = await readStoredSession();
+      if (!s || (await one(d, 'SELECT 1 FROM workouts WHERE performed_at = ?', [s.startedAt]))) throw new Error('No workout is in progress any more.');
+      const { kinds } = await exerciseKinds(d);
+      const exercises = s.exercises
+        .map((e) => {
+          const kind = kindOf(e.name, kinds);
+          const rest = a.unfinished === 'as_planned' && !e.skipped ? e.plan.slice(e.sets.length) : [];
+          return { name: e.name, kind, sets: [...e.sets, ...rest].map((x) => cleanSet(x, kind)).filter((x) => isValidSet(x, kind)) };
+        })
+        .filter((e) => e.sets.length);
+      if (!exercises.length) throw new Error('No sets are logged in it. Say whether they were done as planned.');
+      const start = Date.parse(s.startedAt);
+      // Never shorter than the sets logged on the spot, never into the future.
+      const last = Math.max(start, ...s.exercises.flatMap((e) => e.sets.map((x) => Date.parse(x.at))));
+      const end = Math.min(Date.now(), a.minutes ? Math.max(start + a.minutes * 60_000, last) : Date.now());
+      const used = s.routineId && (await one(d, 'SELECT * FROM routines WHERE id = ?', [s.routineId]));
+      const from = used ? ({ ...used, exercises: JSON.parse(used.exercises || '[]') } as unknown as Routine) : undefined;
+      const id = await insert(d, 'workouts', {
+        performed_at: s.startedAt,
+        ended_at: new Date(end).toISOString(),
+        name: s.name,
+        note: text(s.note),
+        routine_id: from?.id,
+        origin: originOf(from, exercises.map((e) => e.name)),
+      });
+      await insertSets(d, id, exercises);
     },
   },
   update_workout: {

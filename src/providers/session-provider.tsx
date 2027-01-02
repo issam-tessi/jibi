@@ -103,6 +103,21 @@ function upgrade(saved: ActiveSession): ActiveSession {
   };
 }
 
+/** The session in progress as saved on the device, or null. One already saved as a workout (Claude can finish it) is over. */
+export async function readActiveSession(): Promise<ActiveSession | null> {
+  const saved = await readStoredSession();
+  return saved && (await isSaved(saved)) ? null : saved;
+}
+/** As stored, even when it's already saved; for use inside a transaction, where `db` can't be. */
+export async function readStoredSession() {
+  const raw = await AsyncStorage.getItem(ACTIVE_KEY);
+  return raw ? upgrade(JSON.parse(raw)) : null;
+}
+async function isSaved(s: ActiveSession) {
+  const { data } = await db.from('workouts').select('id').eq('performed_at', s.startedAt);
+  return !!data?.length;
+}
+
 const stripAt = ({ at: _, ...s }: LiveSet): PlanSet => s;
 
 export function SessionProvider({ children }: PropsWithChildren) {
@@ -120,13 +135,16 @@ export function SessionProvider({ children }: PropsWithChildren) {
     ]);
     setRoutines((r.data ?? []).map((x) => ({ ...x, exercises: Array.isArray(x.exercises) ? x.exercises : [] })));
     setCustomKinds(new Map((c.data ?? []).map((x) => [x.name.toLowerCase(), x.kind])));
+    // Finished from outside (by Claude): the clock stops here too.
+    const stored = await readStoredSession().catch(() => null);
+    if (stored && (await isSaved(stored))) setActive((s) => (s?.startedAt === stored.startedAt ? null : s));
   }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     refresh();
-    AsyncStorage.getItem(ACTIVE_KEY)
-      .then((raw) => raw && setActive(upgrade(JSON.parse(raw))))
+    readActiveSession()
+      .then((saved) => saved && setActive(saved))
       .catch(() => {})
       .finally(() => setReady(true));
   }, [refresh]);

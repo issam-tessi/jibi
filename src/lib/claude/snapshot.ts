@@ -12,6 +12,7 @@ import { buildMonthPlan, planSince } from '@/lib/plan';
 import { setFromRow } from '@/lib/workouts';
 import { displayCategory } from '@/providers/finance-provider';
 import { packsLeft } from '@/providers/cigarette-provider';
+import { readActiveSession } from '@/providers/session-provider';
 
 /**
  * What Claude reads, per area. Built straight from the database, with dates and times in the person's own time
@@ -196,7 +197,8 @@ const setOut = (s: SetData | PlanSet) =>
 
 async function gym() {
   const since = addDays(today(), -GYM_DAYS);
-  const [visits, workouts, routines, custom] = await Promise.all([
+  const [session, visits, workouts, routines, custom] = await Promise.all([
+    readActiveSession().catch(() => null),
     rows(db.from('gym_visits').select('*').gte('visited_at', startOfDay(since)).order('visited_at', { ascending: false })),
     rows(db.from('workouts').select('*, sets:workout_sets(*)').gte('performed_at', startOfDay(since)).order('performed_at', { ascending: false }).limit(300)),
     rows(db.from('routines').select('*').order('position').order('created_at')),
@@ -205,6 +207,11 @@ async function gym() {
   const kinds = new Map<string, ExerciseKind>(custom.map((c) => [c.name.toLowerCase(), c.kind]));
   return {
     since,
+    session: session && {
+      at: localMinute(session.startedAt),
+      ...compact({ name: session.name }),
+      exercises: session.exercises.map((e) => compact({ name: e.name, skipped: e.skipped, done: e.sets.map(setOut), still_planned: e.plan.slice(e.sets.length).map(setOut) })),
+    },
     visits: visits.map((v) => compact({ id: v.id, at: localMinute(v.visited_at), workout: v.workout, note: v.note })),
     workouts: workouts.map((w) => {
       const sets = [...(w as unknown as { sets: Parameters<typeof setFromRow>[0][] }).sets].sort((a, b) => a.position - b.position);

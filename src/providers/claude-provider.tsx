@@ -149,6 +149,7 @@ export function ClaudeProvider({ children }: PropsWithChildren) {
     gym.visits,
     workouts.workouts,
     routines.routines,
+    routines.active,
     prayers.logs,
     food.meals,
     food.profile,

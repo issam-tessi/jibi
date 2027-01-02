@@ -583,7 +583,7 @@ reader(
   'get_gym',
   'Read gym',
   'gym',
-  'Gym visits, workouts with every set, and saved routines. Last 6 months at most; defaults to the last 30 days. Sets without a type are working sets; weight on an assisted exercise is the help.',
+  'Gym visits, workouts with every set, and saved routines. Last 6 months at most; defaults to the last 30 days. Sets without a type are working sets; weight on an assisted exercise is the help. in_progress is a workout running on the phone now, not saved yet: finish_workout ends it, log_workout would make a second one.',
   { ...RANGE, include_exercises: flag('Also list every exercise the app knows and how it is logged') },
   (d, args, s) => {
     const r = range(s, args, (to) => shift(to, -29), d.since);
@@ -591,6 +591,7 @@ reader(
       from: r.from,
       to: r.to,
       note: r.note,
+      in_progress: d.session ?? undefined,
       visits: d.visits.filter((v) => r.has(v.at)),
       workouts: d.workouts.filter((w) => r.has(w.at)),
       routines: d.routines,
@@ -619,6 +620,13 @@ editor('log_workout', 'Log a workout', 'gym', 'Logs a finished workout with its 
   const time = a.time ?? (date === s.now.slice(0, 10) ? `${String(Math.floor(ago / 60)).padStart(2, '0')}:${String(ago % 60).padStart(2, '0')}` : '18:00');
   const r = a.routine && routine(s, a.routine);
   return [{ ...a, date, time, minutes, routine: r?.id }, `Log workout ${a.name || r?.name || ''} on ${date}: ${a.exercises.map((e) => e.name).join(', ')}`.replace('  ', ' ').slice(0, 300)];
+});
+editor('finish_workout', 'Finish the running workout', 'gym', 'Ends the workout in progress on the phone and saves it, with the sets already ticked there. The gym visit stays.', obj({ unfinished: oneOf(['as_planned', 'leave_out'], 'Sets not ticked yet: as_planned when they say they did them all, else leave_out. Skipped exercises always stay out'), minutes: int(1, 600, 'How long it took; default until now, so give it when they stopped earlier') }, ['unfinished']), (s, a) => {
+  const w = s.areas.gym.session;
+  if (w === undefined) refuse('The app on the phone is an older version that can’t do this yet. Ask them to update it (open it and tap “New version ready”).');
+  if (!w) refuse('No workout is in progress on the phone.');
+  if (a.unfinished === 'leave_out' && !w.exercises.some((e) => e.done?.length)) refuse('No set is ticked in it, so there is nothing to save.');
+  return [a, `Finish workout ${w.name ?? ''} started ${w.at.replace('T', ' ')}, ${a.unfinished === 'as_planned' ? 'everything as planned' : 'only the sets ticked'}`.replace('  ', ' ')];
 });
 editor('update_workout', 'Change a workout', 'gym', 'Changes a saved workout. Only what you pass changes, but exercises replaces all of its exercises and sets.', obj({ id: ID, date: DAY, time: TIME, ...WORKOUT, exercises: exercises(false) }, ['id']), (s, a) => {
   something(a, 'id');
