@@ -7,7 +7,7 @@ import type { FoodProfile, Meal } from '@/lib/food';
 /** Days of meals kept at hand for the charts and the usual meals. */
 const WINDOW_DAYS = 120;
 
-export type MealDraft = Pick<Meal, 'eaten_at' | 'kind' | 'name' | 'kcal' | 'kcal_low' | 'kcal_high' | 'protein' | 'carbs' | 'fat' | 'items' | 'note' | 'source' | 'corrected'>;
+export type MealDraft = Pick<Meal, 'eaten_at' | 'kind' | 'name' | 'kcal' | 'kcal_low' | 'kcal_high' | 'protein' | 'carbs' | 'fat' | 'items' | 'note' | 'source' | 'corrected' | 'icon'>;
 
 type FoodState = { meals: Meal[]; profile: FoodProfile | null; loading: boolean; error: string | null };
 type FoodActions = {

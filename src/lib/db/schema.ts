@@ -470,7 +470,10 @@ const V13 = `
   );
 `;
 
-export const MIGRATIONS = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
+// V14: the icon chosen for a meal; empty means the one that fits its name.
+const V14 = `ALTER TABLE meals ADD COLUMN icon TEXT;`;
+
+export const MIGRATIONS = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /** Starting point for a brand-new profile (same as the old Supabase sign-up trigger). */

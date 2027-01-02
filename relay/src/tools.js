@@ -657,8 +657,21 @@ const FOOD_ITEMS = list(
   30
 );
 const MEAL_KIND = oneOf(['breakfast', 'lunch', 'dinner', 'snack']);
+/** The app's icons (src/lib/food-icons.ts there). */
+export const MEAL_ICONS = `
+  couscous fish-couscous makrouna carbonara pasta lasagna rice-plate kafteji ojja lablabi brik tajine mloukhia stew chorba omelette
+  breakfast stuffed-veg protein-bowl mixed-salad salad paella curry ramen sushi dumplings grilled-chicken chicken-fries schnitzel steak
+  steak-fries skewers merguez meatballs grilled-fish fried-calamari shrimp ham fricasse mlawi sandwich burger pizza fries hot-dog pita
+  burrito taco popcorn baguette toast toast-spread flatbread croissant pancakes waffle egg fried-egg cheese butter oats yogurt honey
+  makroudh cake cupcake cookie doughnut chocolate candy ice-cream soft-ice flan sugar espresso cappuccino iced-coffee mint-tea tea water
+  juice soda energy-drink milk milk-drink protein-shake hot-chocolate beer wine mocktail fruit-salad dates red-apple banana orange
+  strawberry grapes watermelon melon peach pear mango pineapple kiwi cherries lemon avocado tomato cucumber carrot broccoli pepper eggplant
+  onion greens corn potato beans mushroom nuts olives rice sauce plate takeaway
+`.trim().split(/\s+/);
+
 const MEAL = {
   kind: MEAL_KIND,
+  icon: oneOf(MEAL_ICONS, 'The drawing that looks most like the meal as a whole, always pick one: the dish before its ingredients, plate only when nothing fits'),
   kcal_low: int(0, 20_000, 'Lowest total that is still likely'),
   kcal_high: int(0, 20_000, 'Highest total that is still likely'),
   assumptions: opt('Short and plain, for the person: what you couldn’t see and assumed (oil, portion, sugar)', 500),

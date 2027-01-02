@@ -657,7 +657,7 @@ const TOOLS: Record<string, Tool> = {
 /** A meal's totals always come from its items, so the two can't disagree. */
 function mealFields(a: any): Record<string, Value | undefined> {
   const items: FoodItem[] | undefined = a.items?.map((i: any) => ({ name: i.name.trim(), grams: i.grams, kcal: i.kcal, protein: i.protein_g, carbs: i.carbs_g, fat: i.fat_g }));
-  return { ...(items && { ...total(items), items: JSON.stringify(items) }), kcal_low: a.kcal_low, kcal_high: a.kcal_high, note: textOr(a.assumptions) };
+  return { ...(items && { ...total(items), items: JSON.stringify(items) }), kcal_low: a.kcal_low, kcal_high: a.kcal_high, note: textOr(a.assumptions), icon: a.icon };
 }
 
 function explain(message: string) {

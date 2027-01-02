@@ -306,6 +306,8 @@ export type Database = {
           source: 'me' | 'claude';
           /** You changed the amounts of an estimate. */
           corrected: boolean;
+          /** Chosen icon (see lib/food-icons.ts); empty: the one that fits the name. */
+          icon: string | null;
           created_at: string;
         };
         Insert: { name: string; kind: string; kcal: number; items?: string };

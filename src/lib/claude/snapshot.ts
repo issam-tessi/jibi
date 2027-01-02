@@ -5,6 +5,7 @@ import { addDays, toISODate, today } from '@/lib/dates';
 import { db, type DbResult } from '@/lib/db';
 import { ALL_EXERCISES, kindOf, planOf, type SetData } from '@/lib/exercises';
 import type { Meal } from '@/lib/food';
+import { iconOf } from '@/lib/food-icons';
 import { DEFAULT_CURRENCY, minorDigits } from '@/lib/money';
 import { keyOf } from '@/lib/periods';
 import { buildMonthPlan, planSince } from '@/lib/plan';
@@ -256,6 +257,7 @@ async function food() {
       protein_g: m.protein,
       carbs_g: m.carbs,
       fat_g: m.fat,
+      icon: iconOf(m),
       items: m.items.map((i) => ({ name: i.name, grams: i.grams, kcal: i.kcal, protein_g: i.protein, carbs_g: i.carbs, fat_g: i.fat })),
     })),
   };

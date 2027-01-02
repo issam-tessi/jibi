@@ -5,12 +5,14 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { BarChart } from '@/components/bar-chart';
 import { DateStepper } from '@/components/entry-form';
+import { FoodIcon } from '@/components/food-icon';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Chip, SectionTitle } from '@/components/ui';
+import { Button, Card, SectionTitle } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { addDays, today } from '@/lib/dates';
 import { kindOfHour, likelyRange, MEAL_KINDS, total, type FoodProfile, type Macros, type Meal } from '@/lib/food';
+import { iconOf } from '@/lib/food-icons';
 import { useClaude } from '@/providers/claude-provider';
 import { dayOfMeal, useFood } from '@/providers/food-provider';
 
@@ -200,13 +202,13 @@ function MealRow({ meal }: { meal: Meal }) {
       accessibilityRole="button"
       accessibilityLabel={`${meal.name}, ${meal.kcal} calories. Open`}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      <ThemedText style={styles.icon}>{MEAL_KINDS.find((k) => k.id === meal.kind)?.icon}</ThemedText>
+      <FoodIcon id={iconOf(meal)} size={40} />
       <View style={styles.flex}>
         <ThemedText type="smallBold" numberOfLines={1}>
           {meal.name}
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-          {timeOf(meal.eaten_at)} · {macroLine(meal)}
+          {MEAL_KINDS.find((k) => k.id === meal.kind)?.label} {timeOf(meal.eaten_at)} · {macroLine(meal)}
         </ThemedText>
       </View>
       <View style={styles.right}>
@@ -222,6 +224,7 @@ const macroLine = (m: Macros) => `P ${Math.round(m.protein)} · C ${Math.round(m
 
 /** Meals eaten more than once, one tap to log again. */
 function Usuals({ meals, day }: { meals: Meal[]; day: string }) {
+  const theme = useTheme();
   const { saveMeal } = useFood();
   const [error, setError] = useState<string | null>(null);
   const groups = new Map<string, { meal: Meal; times: number }>();
@@ -249,7 +252,18 @@ function Usuals({ meals, day }: { meals: Meal[]; day: string }) {
       <SectionTitle title="Eat it again" />
       <View style={styles.chips}>
         {usual.map(({ meal }) => (
-          <Chip key={meal.id} label={`${meal.name} · ${num(meal.kcal)}`} selected={false} onPress={() => again(meal)} />
+          <Pressable
+            key={meal.id}
+            onPress={() => again(meal)}
+            accessibilityRole="button"
+            accessibilityLabel={`Log ${meal.name} again, ${meal.kcal} calories`}
+            style={({ pressed }) => [styles.usual, { backgroundColor: theme.card }, pressed && styles.pressed]}>
+            <FoodIcon id={iconOf(meal)} size={40} />
+            <ThemedText type="small" numberOfLines={2} style={styles.center}>
+              {meal.name}
+            </ThemedText>
+            <ThemedText type="smallBold">{num(meal.kcal)}</ThemedText>
+          </Pressable>
         ))}
       </View>
       {error && <ThemedText type="small">{error}</ThemedText>}
@@ -315,8 +329,10 @@ const styles = StyleSheet.create({
   list: { gap: Spacing.two },
   touch: { minHeight: 44, justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 48 },
-  icon: { fontSize: 22, lineHeight: 28, width: 32, textAlign: 'center' },
   right: { alignItems: 'flex-end' },
   pressed: { opacity: 0.6 },
+  // Three in a row.
+  usual: { width: '31.5%', alignItems: 'center', gap: Spacing.one, padding: Spacing.two, borderRadius: Radius.large },
+  center: { textAlign: 'center', flexGrow: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 });

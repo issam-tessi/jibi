@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { DateStepper } from '@/components/entry-form';
+import { FoodIcon, FoodIconPicker } from '@/components/food-icon';
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, Input, SectionTitle } from '@/components/ui';
@@ -11,6 +12,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { confirmAction } from '@/lib/confirm';
 import { toISODate, today } from '@/lib/dates';
 import { kindOfHour, MEAL_KINDS, scale, total, type FoodItem, type Meal, type MealKind } from '@/lib/food';
+import { iconOf } from '@/lib/food-icons';
 import { useFood } from '@/providers/food-provider';
 
 const PORTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -53,9 +55,12 @@ function MealForm({ meal, day: startDay }: { meal?: Meal; day: string }) {
     carbs: meal?.carbs ? String(meal.carbs) : '',
     fat: meal?.fat ? String(meal.fat) : '',
   });
+  const [icon, setIcon] = useState<string | null>(meal?.icon ?? null);
+  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const shownIcon = iconOf({ name, items, icon });
   const itemized = (meal?.items.length ?? 0) > 0;
   const base = itemized ? total(items) : { kcal: Math.round(toNumber(typed.kcal)), protein: toNumber(typed.protein), carbs: toNumber(typed.carbs), fat: toNumber(typed.fat) };
   const sum = scale(base, portion);
@@ -92,6 +97,7 @@ function MealForm({ meal, day: startDay }: { meal?: Meal; day: string }) {
         kcal_high: itemized ? scaled(meal?.kcal_high) : changed ? null : (meal?.kcal_high ?? null),
         items: items.filter((i) => i.grams > 0).map((i) => ({ ...scale(i, portion), grams: Math.round(i.grams * portion) })),
         note: meal?.note ?? null,
+        icon,
         source: meal?.source ?? 'me',
         corrected: !!meal && (meal.corrected || (changed && meal.source === 'claude')),
       },
@@ -111,6 +117,21 @@ function MealForm({ meal, day: startDay }: { meal?: Meal; day: string }) {
 
   return (
     <Sheet title={meal ? 'Meal' : 'Add a meal'}>
+      <Pressable onPress={() => setPicking(!picking)} accessibilityRole="button" accessibilityLabel="Change the icon" style={styles.art}>
+        <FoodIcon id={shownIcon} size={88} />
+        <ThemedText type="small" style={{ color: theme.accent }}>
+          {picking ? 'Close' : 'Change icon'}
+        </ThemedText>
+      </Pressable>
+      {picking && (
+        <FoodIconPicker
+          value={shownIcon}
+          onChange={(next) => {
+            setIcon(next);
+            setPicking(false);
+          }}
+        />
+      )}
       <Input placeholder="What did you eat?" value={name} onChangeText={setName} maxLength={80} autoFocus={!meal} accessibilityLabel="Meal name" />
 
       <View style={styles.sum} accessible accessibilityLabel={`${sum.kcal} calories`}>
@@ -158,6 +179,7 @@ function MealForm({ meal, day: startDay }: { meal?: Meal; day: string }) {
           <Card style={styles.list}>
             {items.map((it, i) => (
               <View key={`${it.name}-${i}`} style={styles.item}>
+                <FoodIcon id={iconOf({ name: it.name, items: [] })} size={28} />
                 <View style={styles.flex}>
                   <ThemedText type="smallBold">{it.name}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
@@ -240,6 +262,7 @@ function Step({ label, hint, onPress }: { label: string; hint: string; onPress: 
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  art: { alignItems: 'center', alignSelf: 'center', gap: Spacing.one, minHeight: 44 },
   sum: { alignItems: 'center', gap: Spacing.one },
   kcal: { fontSize: 40, lineHeight: 48, fontWeight: 700, fontVariant: ['tabular-nums'] },
   fields: { flexDirection: 'row', gap: Spacing.two },
